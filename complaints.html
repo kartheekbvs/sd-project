@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>All Complaints — ComplaintHub</title>
+  <meta name="description" content="Browse, filter, and manage all complaints in one place.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .complaints-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+      padding: 16px 20px;
+      background: var(--white);
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-xs);
+    }
+    .complaints-toolbar .search {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--grey-100);
+      border: 1.5px solid transparent;
+      border-radius: var(--radius-md);
+      padding: 9px 14px;
+      flex: 1;
+      min-width: 200px;
+      transition: var(--transition);
+    }
+    .complaints-toolbar .search:focus-within {
+      border-color: var(--indigo);
+      background: white;
+      box-shadow: 0 0 0 4px rgba(79,70,229,0.08);
+    }
+    .complaints-toolbar .search input {
+      background: none;
+      border: none;
+      font-size: 13.5px;
+      color: var(--grey-900);
+      flex: 1;
+    }
+    .view-toggle { display: flex; gap: 4px; }
+    .view-btn {
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      background: var(--grey-100);
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      font-size: 15px;
+      color: var(--grey-500);
+      transition: var(--transition);
+    }
+    .view-btn.active { background: var(--indigo-50); border-color: var(--indigo); color: var(--indigo); }
+
+    .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
+    .complaint-card {
+      background: var(--white);
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.34, 1.2, 0.64, 1);
+      position: relative;
+      overflow: hidden;
+    }
+    .complaint-card:hover {
+      box-shadow: var(--shadow-lg);
+      transform: translateY(-4px);
+      border-color: var(--indigo);
+    }
+    .complaint-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+    }
+    .complaint-card.priority-critical::before { background: #EC4899; }
+    .complaint-card.priority-high::before { background: var(--red); }
+    .complaint-card.priority-medium::before { background: var(--amber); }
+    .complaint-card.priority-low::before { background: var(--green); }
+
+    .complaint-card-id { font-size: 11px; font-weight: 700; color: var(--indigo); letter-spacing: 0.04em; margin-bottom: 6px; }
+    .complaint-card-title { font-weight: 600; font-size: 14px; color: var(--grey-900); margin-bottom: 10px; line-height: 1.4; }
+    .complaint-card-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .complaint-card-footer { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--grey-100); }
+    .complaint-card-agent { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--grey-500); }
+    .mini-avatar { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, var(--indigo), var(--purple)); color: white; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+    .pagination { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 24px 0 8px; }
+    .page-btn { padding: 8px 14px; border-radius: var(--radius-md); background: var(--white); border: 1.5px solid var(--grey-200); font-size: 13px; font-weight: 600; cursor: pointer; transition: var(--transition); }
+    .page-btn.active { background: var(--indigo); color: white; border-color: var(--indigo); }
+    .page-btn:hover:not(.active) { border-color: var(--indigo); color: var(--indigo); }
+
+    .bulk-actions {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: var(--indigo-50);
+      border: 1.5px solid var(--indigo);
+      border-radius: var(--radius-md);
+      margin-bottom: 16px;
+      animation: slideIn 0.3s ease;
+    }
+    .bulk-actions.show { display: flex; }
+    .bulk-actions span { font-weight: 600; font-size: 13px; color: var(--indigo); }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main">
+    <header class="topbar" id="topbar"></header>
+    <div class="page-content">
+
+      <!-- Bulk Actions -->
+      <div class="bulk-actions" id="bulk-actions">
+        <span id="bulk-count">0 selected</span>
+        <button class="btn btn-sm btn-primary" onclick="bulkAction('assign')">Assign Agent</button>
+        <button class="btn btn-sm btn-success" onclick="bulkAction('resolve')">Mark Resolved</button>
+        <button class="btn btn-sm btn-danger" onclick="bulkAction('delete')">Delete</button>
+        <button class="btn btn-sm btn-secondary" onclick="clearSelection()">Cancel</button>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="complaints-toolbar">
+        <div class="search">
+          <span style="color:var(--grey-400)">🔍</span>
+          <input type="text" id="search-input" placeholder="Search by title, customer, ID…">
+        </div>
+        <select class="form-select" id="filter-status" style="width:auto;padding:9px 32px 9px 12px">
+          <option value="">All Status</option>
+          <option value="open">Open</option>
+          <option value="in_progress">In Progress</option>
+          <option value="under_review">Under Review</option>
+          <option value="resolved">Resolved</option>
+        </select>
+        <select class="form-select" id="filter-priority" style="width:auto;padding:9px 32px 9px 12px">
+          <option value="">All Priority</option>
+          <option value="critical">Critical</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+        <select class="form-select" id="filter-category" style="width:auto;padding:9px 32px 9px 12px">
+          <option value="">All Categories</option>
+          <option value="billing">Billing</option>
+          <option value="technical">Technical</option>
+          <option value="delivery">Delivery</option>
+          <option value="product">Product</option>
+          <option value="service">Service</option>
+        </select>
+        <div class="view-toggle">
+          <button class="view-btn active" id="view-table" title="Table View" onclick="setView('table')">≡</button>
+          <button class="view-btn" id="view-cards" title="Card View" onclick="setView('cards')">⊞</button>
+        </div>
+        <a href="submit.html" class="btn btn-primary" style="white-space:nowrap">＋ New Complaint</a>
+      </div>
+
+      <!-- Filter chips -->
+      <div class="filter-bar" id="filter-chips">
+        <span class="filter-chip active" data-filter="all">All <span id="ct-all">0</span></span>
+        <span class="filter-chip" data-filter="open">🔴 Open <span id="ct-open">0</span></span>
+        <span class="filter-chip" data-filter="in_progress">🟡 In Progress <span id="ct-ip">0</span></span>
+        <span class="filter-chip" data-filter="under_review">🔵 Under Review <span id="ct-review">0</span></span>
+        <span class="filter-chip" data-filter="resolved">🟢 Resolved <span id="ct-res">0</span></span>
+      </div>
+
+      <!-- Table View -->
+      <div id="table-view">
+        <div class="card">
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th><input type="checkbox" id="select-all" onchange="toggleSelectAll(this)"></th>
+                  <th>ID ↕</th>
+                  <th>Complaint Title</th>
+                  <th>Category</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  <th>Agent</th>
+                  <th>Created</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="complaints-table-body">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cards View -->
+      <div id="cards-view" style="display:none">
+        <div class="cards-grid" id="complaints-cards-body"></div>
+      </div>
+
+      <!-- Pagination -->
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </main>
+</div>
+
+<a href="submit.html" class="fab" title="New Complaint">＋</a>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+let currentView = 'table';
+let currentPage = 1;
+const perPage = 8;
+let selectedIds = new Set();
+let filteredComplaints = [];
+
+document.addEventListener('DOMContentLoaded', () => {
+  renderTopbar('All Complaints', `— ${CMS.complaints.length} total`);
+
+  // Update counts
+  const stats = CMS.getStats();
+  document.getElementById('ct-all').textContent = CMS.complaints.length;
+  document.getElementById('ct-open').textContent = stats.open;
+  document.getElementById('ct-ip').textContent = stats.inProgress;
+  document.getElementById('ct-review').textContent = CMS.complaints.filter(c => c.status === 'under_review').length;
+  document.getElementById('ct-res').textContent = stats.resolved;
+
+  renderList();
+
+  // Events
+  document.getElementById('search-input').addEventListener('input', () => { currentPage = 1; renderList(); });
+  document.getElementById('filter-status').addEventListener('change', () => { currentPage = 1; renderList(); });
+  document.getElementById('filter-priority').addEventListener('change', () => { currentPage = 1; renderList(); });
+  document.getElementById('filter-category').addEventListener('change', () => { currentPage = 1; renderList(); });
+
+  document.querySelectorAll('.filter-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      document.getElementById('filter-status').value = chip.dataset.filter === 'all' ? '' : chip.dataset.filter;
+      currentPage = 1;
+      renderList();
+    });
+  });
+});
+
+function getFiltered() {
+  const q = document.getElementById('search-input').value.toLowerCase();
+  const status = document.getElementById('filter-status').value;
+  const priority = document.getElementById('filter-priority').value;
+  const category = document.getElementById('filter-category').value;
+  return CMS.complaints.filter(c => {
+    const matchQ = !q || c.title.toLowerCase().includes(q) || c.customer.toLowerCase().includes(q) || c.id.toLowerCase().includes(q);
+    const matchS = !status || c.status === status;
+    const matchP = !priority || c.priority === priority;
+    const matchC = !category || c.category === category;
+    return matchQ && matchS && matchP && matchC;
+  });
+}
+
+function renderList() {
+  filteredComplaints = getFiltered();
+  const total = filteredComplaints.length;
+  const pages = Math.ceil(total / perPage);
+  const slice = filteredComplaints.slice((currentPage - 1) * perPage, currentPage * perPage);
+
+  if (currentView === 'table') renderTable(slice);
+  else renderCards(slice);
+
+  renderPagination(pages);
+}
+
+function renderTable(data) {
+  const tbody = document.getElementById('complaints-table-body');
+  if (!data.length) {
+    tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div class="empty-icon">🔍</div><h3>No complaints found</h3><p>Try adjusting your filters.</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = data.map(c => {
+    const cat = CMS.getCategoryInfo(c.category);
+    const initials = c.agent ? c.agent.split(' ').map(w=>w[0]).join('') : null;
+    return `
+    <tr style="cursor:pointer" onclick="window.location.href='detail.html?id=${c.id}'">
+      <td onclick="event.stopPropagation()">
+        <input type="checkbox" data-id="${c.id}" onchange="toggleSelect('${c.id}', this.checked)">
+      </td>
+      <td><span class="td-id">${c.id}</span></td>
+      <td><span class="td-title">${c.title}<small>${c.customer}</small></span></td>
+      <td><span class="badge ${cat.class}" style="border-radius:99px">${cat.icon} ${cat.label}</span></td>
+      <td><span class="badge ${CMS.getPriorityClass(c.priority)}">${c.priority}</span></td>
+      <td><span class="badge ${CMS.getStatusClass(c.status)}">${CMS.getStatusLabel(c.status)}</span></td>
+      <td>
+        ${initials ? `<div style="display:flex;align-items:center;gap:6px"><div class="mini-avatar">${initials}</div><span style="font-size:12.5px">${c.agent}</span></div>` : '<span class="badge" style="background:var(--grey-100);color:var(--grey-400)">Unassigned</span>'}
+      </td>
+      <td class="text-sm text-muted">${CMS.formatDate(c.created)}</td>
+      <td onclick="event.stopPropagation()">
+        <div class="flex gap-2">
+          <a href="detail.html?id=${c.id}" class="btn btn-sm btn-secondary">View</a>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderCards(data) {
+  const grid = document.getElementById('complaints-cards-body');
+  if (!data.length) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">🔍</div><h3>No complaints found</h3></div>`;
+    return;
+  }
+  grid.innerHTML = data.map(c => {
+    const cat = CMS.getCategoryInfo(c.category);
+    const initials = c.agent ? c.agent.split(' ').map(w=>w[0]).join('') : null;
+    return `
+    <div class="complaint-card priority-${c.priority}" onclick="window.location.href='detail.html?id=${c.id}'">
+      <div class="complaint-card-id">${c.id} · ${CMS.formatDate(c.created)}</div>
+      <div class="complaint-card-title">${c.title}</div>
+      <div class="complaint-card-meta">
+        <span class="badge ${CMS.getStatusClass(c.status)}">${CMS.getStatusLabel(c.status)}</span>
+        <span class="badge ${CMS.getPriorityClass(c.priority)}">${c.priority}</span>
+        <span class="badge ${cat.class}" style="border-radius:99px">${cat.icon} ${cat.label}</span>
+      </div>
+      <div class="complaint-card-footer">
+        <div class="complaint-card-agent">
+          ${initials ? `<div class="mini-avatar">${initials}</div><span>${c.agent}</span>` : '<span style="color:var(--grey-400)">Unassigned</span>'}
+        </div>
+        <span class="text-sm text-muted">${timeAgo(c.updated)}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderPagination(pages) {
+  const p = document.getElementById('pagination');
+  if (pages <= 1) { p.innerHTML = ''; return; }
+  let html = `<button class="page-btn" onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}>←</button>`;
+  for (let i = 1; i <= pages; i++) {
+    html += `<button class="page-btn ${i===currentPage?'active':''}" onclick="goPage(${i})">${i}</button>`;
+  }
+  html += `<button class="page-btn" onclick="goPage(${currentPage+1})" ${currentPage===pages?'disabled':''}>→</button>`;
+  p.innerHTML = html;
+}
+
+function goPage(n) {
+  const pages = Math.ceil(filteredComplaints.length / perPage);
+  if (n < 1 || n > pages) return;
+  currentPage = n;
+  renderList();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function setView(v) {
+  currentView = v;
+  document.getElementById('table-view').style.display = v === 'table' ? '' : 'none';
+  document.getElementById('cards-view').style.display = v === 'cards' ? '' : 'none';
+  document.getElementById('view-table').classList.toggle('active', v === 'table');
+  document.getElementById('view-cards').classList.toggle('active', v === 'cards');
+  renderList();
+}
+
+function toggleSelect(id, checked) {
+  checked ? selectedIds.add(id) : selectedIds.delete(id);
+  const bulk = document.getElementById('bulk-actions');
+  const count = document.getElementById('bulk-count');
+  bulk.classList.toggle('show', selectedIds.size > 0);
+  count.textContent = `${selectedIds.size} selected`;
+}
+
+function toggleSelectAll(master) {
+  document.querySelectorAll('[data-id]').forEach(cb => {
+    cb.checked = master.checked;
+    toggleSelect(cb.dataset.id, master.checked);
+  });
+}
+
+function clearSelection() {
+  selectedIds.clear();
+  document.querySelectorAll('[data-id]').forEach(cb => cb.checked = false);
+  document.getElementById('select-all').checked = false;
+  document.getElementById('bulk-actions').classList.remove('show');
+}
+
+function bulkAction(type) {
+  const count = selectedIds.size;
+  const labels = { assign: 'Assigning', resolve: 'Resolving', delete: 'Deleting' };
+  showToast(`${labels[type]} ${count} complaint(s)`, 'Operation queued.', type === 'delete' ? 'warning' : 'success');
+  clearSelection();
+}
+</script>
+</body>
+</html>

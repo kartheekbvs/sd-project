@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Complaint Detail — ComplaintHub</title>
+  <meta name="description" content="View and manage complaint details, status, and real-time timeline.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .detail-grid { display: grid; grid-template-columns: 1fr 340px; gap: 24px; }
+
+    .meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--grey-100);
+      font-size: 13.5px;
+    }
+    .meta-row:last-child { border-bottom: none; }
+    .meta-label { color: var(--grey-500); font-weight: 500; }
+    .meta-value { font-weight: 600; color: var(--grey-900); }
+
+    .agent-assign-select {
+      display: flex; gap: 8px; align-items: center; margin-top: 12px;
+    }
+
+    .vote-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--grey-200);
+      background: var(--white);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--grey-600);
+      transition: var(--transition-bounce);
+    }
+    .vote-btn:hover { border-color: var(--indigo); color: var(--indigo); background: var(--indigo-50); }
+    .vote-btn.voted { background: var(--indigo); color: white; border-color: var(--indigo); }
+
+    .status-change-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+    .comment-box {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+      align-items: flex-end;
+    }
+    .comment-input {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1.5px solid var(--grey-200);
+      border-radius: var(--radius-md);
+      font-size: 13.5px;
+      font-family: inherit;
+      resize: none;
+      transition: var(--transition);
+      min-height: 80px;
+    }
+    .comment-input:focus {
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 4px rgba(79,70,229,0.08);
+      outline: none;
+    }
+
+    .related-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--grey-200);
+      cursor: pointer;
+      transition: var(--transition);
+      margin-bottom: 8px;
+    }
+    .related-card:hover { border-color: var(--indigo); background: var(--indigo-50); }
+
+    .detail-header {
+      background: linear-gradient(135deg, var(--white), var(--grey-50));
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius-xl);
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .priority-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 16px;
+      border-radius: var(--radius-full);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .priority-indicator.critical { background: #FDF2F8; color: #9D174D; border: 1.5px solid #FBCFE8; }
+    .priority-indicator.high { background: var(--red-50); color: #991B1B; border: 1.5px solid #FECACA; }
+    .priority-indicator.medium { background: var(--amber-50); color: #92400E; border: 1.5px solid #FDE68A; }
+    .priority-indicator.low { background: var(--green-50); color: #065F46; border: 1.5px solid #A7F3D0; }
+
+    .rt-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--green);
+    }
+    .rt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: blink 1s infinite; }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main">
+    <header class="topbar" id="topbar"></header>
+    <div class="page-content">
+      <!-- Breadcrumb -->
+      <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--grey-500);margin-bottom:20px">
+        <a href="index.html" style="color:var(--grey-400);hover:color:var(--indigo)">Dashboard</a>
+        <span>›</span>
+        <a href="complaints.html" style="color:var(--grey-400)">Complaints</a>
+        <span>›</span>
+        <span style="color:var(--grey-900);font-weight:600" id="bc-id">Loading…</span>
+      </div>
+
+      <!-- Detail Header -->
+      <div class="detail-header" id="detail-header">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap">
+          <div style="flex:1">
+            <div style="font-size:12px;font-weight:700;color:var(--grey-400);letter-spacing:0.06em;margin-bottom:8px" id="dh-id">—</div>
+            <h1 style="font-size:22px;font-weight:800;margin-bottom:12px" id="dh-title">Loading…</h1>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+              <span id="dh-status"></span>
+              <span id="dh-priority"></span>
+              <span id="dh-category"></span>
+              <span id="dh-votes" style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--grey-500)"></span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+            <button class="vote-btn" id="vote-btn" onclick="toggleVote()">👍 Upvote <span id="vote-count">0</span></button>
+            <button class="btn btn-danger btn-sm" id="escalate-btn" onclick="escalate()">⬆ Escalate</button>
+            <a href="complaints.html" class="btn btn-secondary btn-sm">← Back</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress Stepper -->
+      <div class="card" style="margin-bottom:24px">
+        <div class="card-body" style="padding:20px 24px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <span class="card-title">📍 Status Progress</span>
+            <div class="rt-indicator"><span class="rt-dot"></span>Real-time</div>
+          </div>
+          <div class="stepper" id="status-stepper">
+            <!-- injected -->
+          </div>
+        </div>
+      </div>
+
+      <div class="detail-grid">
+        <!-- LEFT -->
+        <div>
+          <!-- Description -->
+          <div class="card" style="margin-bottom:24px">
+            <div class="card-header">
+              <span class="card-title">📋 Complaint Description</span>
+            </div>
+            <div class="card-body">
+              <p id="dh-desc" style="font-size:14px;line-height:1.7;color:var(--grey-700)"></p>
+            </div>
+          </div>
+
+          <!-- Timeline -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">🕐 Activity Timeline</span>
+              <span class="live-badge"><span class="live-badge-dot"></span>LIVE</span>
+            </div>
+            <div class="card-body">
+              <div class="timeline" id="timeline-area">
+                <!-- injected -->
+              </div>
+
+              <!-- Add comment -->
+              <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--grey-100)">
+                <div style="font-size:13px;font-weight:600;color:var(--grey-700);margin-bottom:8px">Add Update / Comment</div>
+                <div class="comment-box">
+                  <textarea class="comment-input" id="comment-input" placeholder="Write an update, note, or comment…"></textarea>
+                  <button class="btn btn-primary" onclick="addComment()" style="flex-shrink:0;align-self:flex-end">Send</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT -->
+        <div>
+          <!-- Meta Info -->
+          <div class="card" style="margin-bottom:20px">
+            <div class="card-header"><span class="card-title">ℹ️ Complaint Info</span></div>
+            <div class="card-body" style="padding-top:0">
+              <div class="meta-row"><span class="meta-label">ID</span><span class="meta-value" id="m-id">—</span></div>
+              <div class="meta-row"><span class="meta-label">Customer</span><span class="meta-value" id="m-customer">—</span></div>
+              <div class="meta-row"><span class="meta-label">Email</span><span class="meta-value" id="m-email">—</span></div>
+              <div class="meta-row"><span class="meta-label">Category</span><span id="m-category">—</span></div>
+              <div class="meta-row"><span class="meta-label">Department</span><span class="meta-value" id="m-dept">—</span></div>
+              <div class="meta-row"><span class="meta-label">Created</span><span class="meta-value" id="m-created">—</span></div>
+              <div class="meta-row"><span class="meta-label">Last Update</span><span class="meta-value" id="m-updated">—</span></div>
+            </div>
+          </div>
+
+          <!-- Assigned Agent -->
+          <div class="card" style="margin-bottom:20px">
+            <div class="card-header"><span class="card-title">👤 Assigned Agent</span></div>
+            <div class="card-body">
+              <div id="agent-display">
+                <div style="display:flex;align-items:center;gap:12px;padding:12px;background:var(--grey-50);border-radius:var(--radius-md)">
+                  <div class="avatar" id="agent-avatar">?</div>
+                  <div>
+                    <div style="font-weight:700;font-size:14px" id="agent-name">Unassigned</div>
+                    <div style="font-size:12px;color:var(--grey-400)" id="agent-dept">—</div>
+                  </div>
+                </div>
+              </div>
+              <div class="agent-assign-select" style="margin-top:12px">
+                <select class="form-select" id="agent-select" style="flex:1">
+                  <option value="">— Reassign Agent —</option>
+                </select>
+                <button class="btn btn-primary btn-sm" onclick="assignAgent()">Assign</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Change Status -->
+          <div class="card" style="margin-bottom:20px">
+            <div class="card-header"><span class="card-title">🔁 Change Status</span></div>
+            <div class="card-body">
+              <div class="status-change-btns">
+                <button class="btn btn-sm" style="background:var(--red-50);color:var(--red);border:1.5px solid #FECACA" onclick="changeStatus('open')">Open</button>
+                <button class="btn btn-sm" style="background:var(--blue-50);color:var(--blue);border:1.5px solid #BFDBFE" onclick="changeStatus('under_review')">Under Review</button>
+                <button class="btn btn-sm" style="background:var(--amber-50);color:#92400E;border:1.5px solid #FDE68A" onclick="changeStatus('in_progress')">In Progress</button>
+                <button class="btn btn-sm btn-success" onclick="changeStatus('resolved')">✅ Resolved</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Related Complaints -->
+          <div class="card">
+            <div class="card-header"><span class="card-title">🔗 Similar Complaints</span></div>
+            <div class="card-body" id="related-list">
+              <!-- injected -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+let currentComplaint = null;
+let voted = false;
+
+document.addEventListener('DOMContentLoaded', () => {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('id') || 'CMP-2024-001';
+  currentComplaint = CMS.complaints.find(c => c.id === id) || CMS.complaints[0];
+
+  renderTopbar('Complaint Detail', `— ${currentComplaint.id}`);
+  renderDetail(currentComplaint);
+  initRealtime();
+});
+
+function renderDetail(c) {
+  const cat = CMS.getCategoryInfo(c.category);
+
+  document.getElementById('bc-id').textContent = c.id;
+  document.getElementById('dh-id').textContent = c.id;
+  document.getElementById('dh-title').textContent = c.title;
+  document.getElementById('dh-status').innerHTML = `<span class="badge ${CMS.getStatusClass(c.status)}">${CMS.getStatusLabel(c.status)}</span>`;
+  document.getElementById('dh-priority').innerHTML = `<span class="priority-indicator ${c.priority}">⚡ ${c.priority.charAt(0).toUpperCase()+c.priority.slice(1)}</span>`;
+  document.getElementById('dh-category').innerHTML = `<span class="badge ${cat.class}" style="border-radius:99px">${cat.icon} ${cat.label}</span>`;
+  document.getElementById('vote-count').textContent = c.votes;
+  document.getElementById('dh-desc').textContent = c.description;
+
+  // Meta
+  document.getElementById('m-id').textContent = c.id;
+  document.getElementById('m-customer').textContent = c.customer;
+  document.getElementById('m-email').textContent = c.email;
+  document.getElementById('m-category').innerHTML = `<span class="badge ${cat.class}">${cat.icon} ${cat.label}</span>`;
+  document.getElementById('m-dept').textContent = c.dept || 'Unassigned';
+  document.getElementById('m-created').textContent = CMS.formatDate(c.created);
+  document.getElementById('m-updated').textContent = CMS.formatDate(c.updated);
+
+  // Agent
+  if (c.agent) {
+    const agentObj = CMS.agents.find(a => a.name === c.agent);
+    document.getElementById('agent-avatar').textContent = agentObj ? agentObj.avatar : c.agent.split(' ').map(w=>w[0]).join('');
+    document.getElementById('agent-name').textContent = c.agent;
+    document.getElementById('agent-dept').textContent = c.dept || '—';
+  }
+
+  // Agent select
+  const sel = document.getElementById('agent-select');
+  sel.innerHTML = '<option value="">— Reassign Agent —</option>' +
+    CMS.agents.map(a => `<option value="${a.name}">${a.name} (${a.dept})</option>`).join('');
+
+  // Stepper
+  const steps = [
+    { label: 'Submitted', key: 'open' },
+    { label: 'Under Review', key: 'under_review' },
+    { label: 'In Progress', key: 'in_progress' },
+    { label: 'Resolved', key: 'resolved' },
+  ];
+  const idx = steps.findIndex(s => s.key === c.status);
+  document.getElementById('status-stepper').innerHTML = steps.map((s, i) => `
+    <div class="step-item ${i < idx ? 'done' : (i === idx ? 'active' : '')}">
+      <div class="step-circle">${i < idx ? '✓' : (i + 1)}</div>
+      <div class="step-label">${s.label}</div>
+    </div>
+  `).join('');
+
+  // Timeline
+  renderTimeline(c.id);
+
+  // Related
+  const related = CMS.complaints.filter(x => x.category === c.category && x.id !== c.id).slice(0, 3);
+  document.getElementById('related-list').innerHTML = related.length ? related.map(r => `
+    <div class="related-card" onclick="window.location.href='detail.html?id=${r.id}'">
+      <div style="flex:1">
+        <div style="font-size:11px;font-weight:700;color:var(--indigo)">${r.id}</div>
+        <div style="font-size:12.5px;font-weight:500;color:var(--grey-900)">${r.title.substring(0,50)}…</div>
+      </div>
+      <span class="badge ${CMS.getStatusClass(r.status)}">${CMS.getStatusLabel(r.status)}</span>
+    </div>
+  `).join('') : '<p class="text-sm text-muted">No similar complaints found.</p>';
+}
+
+function renderTimeline(id) {
+  const events = CMS.timelines[id] || [
+    { time: 'Recently', text: 'Complaint submitted', type: 'indigo', icon: '📋' }
+  ];
+  document.getElementById('timeline-area').innerHTML = events.map((e, i) => `
+    <div class="timeline-item">
+      <div class="timeline-dot ${e.type} ${i === events.length-1 ? 'pulse' : ''}"></div>
+      <div class="timeline-content">
+        <div class="timeline-time">${e.time}</div>
+        <div class="timeline-text">${e.icon} ${e.text}</div>
+        <div class="timeline-author">System</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function addComment() {
+  const input = document.getElementById('comment-input');
+  const text = input.value.trim();
+  if (!text) { showToast('Empty Comment', 'Please write something before sending.', 'warning'); return; }
+
+  const events = CMS.timelines[currentComplaint.id] = CMS.timelines[currentComplaint.id] || [];
+  const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  events.push({ time: now, text: text, type: 'indigo', icon: '💬' });
+
+  renderTimeline(currentComplaint.id);
+  input.value = '';
+  showToast('Comment Added', 'Your update has been posted.', 'success', 2500);
+}
+
+function changeStatus(s) {
+  currentComplaint.status = s;
+  currentComplaint.updated = new Date().toISOString();
+  document.getElementById('dh-status').innerHTML = `<span class="badge ${CMS.getStatusClass(s)}">${CMS.getStatusLabel(s)}</span>`;
+
+  const stepMap = { open: 0, under_review: 1, in_progress: 2, resolved: 3 };
+  const steps = document.querySelectorAll('.step-item');
+  steps.forEach((st, i) => {
+    st.classList.remove('done', 'active');
+    if (i < stepMap[s]) st.classList.add('done');
+    else if (i === stepMap[s]) st.classList.add('active');
+  });
+
+  // Add to timeline
+  const labels = { open: 'Reopened', under_review: 'Moved to Under Review', in_progress: 'Work started — In Progress', resolved: 'Complaint resolved ✅' };
+  const events = CMS.timelines[currentComplaint.id] = CMS.timelines[currentComplaint.id] || [];
+  const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  events.push({ time: now, text: `Status changed: ${labels[s]}`, type: s === 'resolved' ? 'green' : 'amber', icon: '🔁' });
+  renderTimeline(currentComplaint.id);
+
+  showToast('Status Updated', `Complaint status → ${CMS.getStatusLabel(s)}`, 'success');
+}
+
+function toggleVote() {
+  voted = !voted;
+  const btn = document.getElementById('vote-btn');
+  const countEl = document.getElementById('vote-count');
+  currentComplaint.votes += voted ? 1 : -1;
+  countEl.textContent = currentComplaint.votes;
+  btn.classList.toggle('voted', voted);
+}
+
+function escalate() {
+  const events = CMS.timelines[currentComplaint.id] = CMS.timelines[currentComplaint.id] || [];
+  const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  events.push({ time: now, text: '⬆️ Complaint escalated to management', type: 'red', icon: '🚨' });
+  renderTimeline(currentComplaint.id);
+  showToast('Escalated', 'Complaint has been escalated to management.', 'warning');
+}
+
+function assignAgent() {
+  const sel = document.getElementById('agent-select');
+  const name = sel.value;
+  if (!name) return;
+  currentComplaint.agent = name;
+  const agentObj = CMS.agents.find(a => a.name === name);
+  document.getElementById('agent-avatar').textContent = agentObj ? agentObj.avatar : name.split(' ').map(w=>w[0]).join('');
+  document.getElementById('agent-name').textContent = name;
+  document.getElementById('agent-dept').textContent = agentObj ? agentObj.dept : '—';
+  const events = CMS.timelines[currentComplaint.id] = CMS.timelines[currentComplaint.id] || [];
+  const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  events.push({ time: now, text: `Assigned to ${name}`, type: 'indigo', icon: '👤' });
+  renderTimeline(currentComplaint.id);
+  showToast('Agent Assigned', `${name} has been assigned to this complaint.`, 'success');
+}
+
+// Simulated real-time updates
+function initRealtime() {
+  const autoUpdates = [
+    'Agent is reviewing the case…',
+    'Customer contacted for additional info',
+    'Internal escalation triggered',
+    'Similar pattern identified in 3 other complaints',
+    'Resolution draft prepared — awaiting approval',
+  ];
+  let idx = 0;
+  setInterval(() => {
+    if (currentComplaint.status === 'resolved') return;
+    const events = CMS.timelines[currentComplaint.id] = CMS.timelines[currentComplaint.id] || [];
+    const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    events.push({ time: now, text: autoUpdates[idx % autoUpdates.length], type: 'amber', icon: '🔄' });
+    renderTimeline(currentComplaint.id);
+    idx++;
+  }, 20000);
+}
+</script>
+</body>
+</html>

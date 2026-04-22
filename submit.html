@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Submit Complaint — ComplaintHub</title>
+  <meta name="description" content="Submit a new complaint with our easy multi-step form.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .submit-layout { display: grid; grid-template-columns: 1fr 360px; gap: 28px; }
+    .steps-indicator {
+      display: flex;
+      gap: 0;
+      margin-bottom: 32px;
+    }
+    .step-tab {
+      flex: 1;
+      padding: 12px 16px;
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--grey-400);
+      border-bottom: 3px solid var(--grey-200);
+      position: relative;
+      cursor: default;
+      transition: var(--transition);
+    }
+    .step-tab.active { color: var(--indigo); border-bottom-color: var(--indigo); }
+    .step-tab.done { color: var(--green); border-bottom-color: var(--green); }
+    .step-num {
+      display: inline-flex;
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      background: var(--grey-100);
+      color: var(--grey-400);
+      font-size: 12px;
+      font-weight: 700;
+      align-items: center;
+      justify-content: center;
+      margin-right: 6px;
+    }
+    .step-tab.active .step-num { background: var(--indigo); color: white; }
+    .step-tab.done .step-num { background: var(--green); color: white; }
+
+    .step-pane { display: none; animation: fadeSlide 0.35s ease; }
+    .step-pane.show { display: block; }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateX(12px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .category-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 4px; }
+    .cat-option {
+      border: 2px solid var(--grey-200);
+      border-radius: var(--radius-md);
+      padding: 16px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: var(--transition-bounce);
+      background: var(--white);
+    }
+    .cat-option:hover { border-color: var(--indigo); background: var(--indigo-50); transform: translateY(-2px); }
+    .cat-option.selected { border-color: var(--indigo); background: var(--indigo-50); box-shadow: 0 0 0 3px rgba(79,70,229,0.12); }
+    .cat-option .cat-icon { font-size: 28px; margin-bottom: 6px; }
+    .cat-option .cat-label { font-size: 12px; font-weight: 600; color: var(--grey-700); }
+
+    .priority-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 4px; }
+    .pri-option {
+      border: 2px solid var(--grey-200);
+      border-radius: var(--radius-md);
+      padding: 14px 8px;
+      text-align: center;
+      cursor: pointer;
+      transition: var(--transition-bounce);
+      background: var(--white);
+    }
+    .pri-option:hover { transform: translateY(-2px); }
+    .pri-option.selected-critical { border-color: #EC4899; background: #FDF2F8; }
+    .pri-option.selected-high { border-color: var(--red); background: var(--red-50); }
+    .pri-option.selected-medium { border-color: var(--amber); background: var(--amber-50); }
+    .pri-option.selected-low { border-color: var(--green); background: var(--green-50); }
+    .pri-icon { font-size: 24px; margin-bottom: 4px; }
+    .pri-label { font-size: 12px; font-weight: 700; }
+
+    .char-counter { font-size: 11px; color: var(--grey-400); text-align: right; margin-top: 4px; }
+    .char-counter.warn { color: var(--amber); }
+    .char-counter.over { color: var(--red); }
+
+    .summary-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .summary-table td { padding: 8px 0; border-bottom: 1px solid var(--grey-100); }
+    .summary-table td:first-child { color: var(--grey-500); font-weight: 500; width: 120px; }
+    .summary-table td:last-child { font-weight: 600; color: var(--grey-900); }
+
+    .success-screen {
+      display: none;
+      text-align: center;
+      padding: 60px 40px;
+      animation: fadeSlide 0.5s ease;
+    }
+    .success-icon {
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--green), #059669);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 36px;
+      margin: 0 auto 24px;
+      box-shadow: 0 8px 24px rgba(16,185,129,0.3);
+      animation: bounceIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes bounceIn {
+      from { transform: scale(0); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .tips-card {
+      background: linear-gradient(135deg, var(--indigo-50), #E0E7FF);
+      border: 1px solid #C7D2FE;
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .tips-card h4 { font-size: 14px; font-weight: 700; color: var(--indigo); margin-bottom: 10px; }
+    .tip-item { display: flex; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--grey-700); }
+    .tip-item:last-child { margin-bottom: 0; }
+    .tip-icon { flex-shrink: 0; }
+
+    .sla-card {
+      background: var(--white);
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+    }
+    .sla-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--grey-100); font-size: 13px; }
+    .sla-row:last-child { border-bottom: none; }
+
+    .form-step-nav { display: flex; justify-content: space-between; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--grey-100); }
+
+    .drag-active { border-color: var(--indigo) !important; background: var(--indigo-50) !important; }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main">
+    <header class="topbar" id="topbar"></header>
+    <div class="page-content">
+
+      <!-- Steps indicator -->
+      <div class="steps-indicator" id="steps-indicator">
+        <div class="step-tab active" id="tab-1"><span class="step-num">1</span>Basic Info</div>
+        <div class="step-tab" id="tab-2"><span class="step-num">2</span>Category & Priority</div>
+        <div class="step-tab" id="tab-3"><span class="step-num">3</span>Description</div>
+        <div class="step-tab" id="tab-4"><span class="step-num">4</span>Review & Submit</div>
+      </div>
+
+      <div class="submit-layout">
+        <!-- FORM -->
+        <div>
+          <div class="card" id="form-card">
+            <div class="card-body">
+
+              <!-- Step 1: Basic Info -->
+              <div class="step-pane show" id="step-1">
+                <h2 style="font-size:20px;margin-bottom:4px">Your Information</h2>
+                <p class="text-muted text-sm" style="margin-bottom:24px">Tell us who you are so we can reach you.</p>
+                <div class="grid-2">
+                  <div class="form-group">
+                    <label class="form-label">Full Name <span class="required">*</span></label>
+                    <input class="form-control" id="f-name" placeholder="e.g. John Doe" type="text">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Email Address <span class="required">*</span></label>
+                    <input class="form-control" id="f-email" placeholder="your@email.com" type="email">
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group">
+                    <label class="form-label">Phone (optional)</label>
+                    <input class="form-control" id="f-phone" placeholder="+1 (555) 000-0000" type="tel">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Order / Reference ID (if any)</label>
+                    <input class="form-control" id="f-ref" placeholder="e.g. ORD-99821">
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Complaint Title <span class="required">*</span></label>
+                  <input class="form-control" id="f-title" placeholder="Brief title of the issue" type="text">
+                </div>
+                <div class="form-step-nav">
+                  <span></span>
+                  <button class="btn btn-primary btn-lg" onclick="nextStep(1)">Next: Category →</button>
+                </div>
+              </div>
+
+              <!-- Step 2: Category & Priority -->
+              <div class="step-pane" id="step-2">
+                <h2 style="font-size:20px;margin-bottom:4px">Category & Priority</h2>
+                <p class="text-muted text-sm" style="margin-bottom:20px">Help us route your complaint to the right team.</p>
+
+                <div class="form-group">
+                  <label class="form-label">Category <span class="required">*</span></label>
+                  <div class="category-grid" id="cat-grid">
+                    <!-- injected -->
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top:24px">
+                  <label class="form-label">Priority Level</label>
+                  <div class="priority-grid" id="pri-grid">
+                    <div class="pri-option" data-p="critical" onclick="selectPriority('critical')">
+                      <div class="pri-icon">🔴</div>
+                      <div class="pri-label" style="color:#9D174D">Critical</div>
+                      <div style="font-size:10px;color:var(--grey-400);margin-top:2px">Business Impact</div>
+                    </div>
+                    <div class="pri-option" data-p="high" onclick="selectPriority('high')">
+                      <div class="pri-icon">🟠</div>
+                      <div class="pri-label" style="color:#991B1B">High</div>
+                      <div style="font-size:10px;color:var(--grey-400);margin-top:2px">Urgent</div>
+                    </div>
+                    <div class="pri-option selected-medium" data-p="medium" onclick="selectPriority('medium')">
+                      <div class="pri-icon">🟡</div>
+                      <div class="pri-label" style="color:#92400E">Medium</div>
+                      <div style="font-size:10px;color:var(--grey-400);margin-top:2px">Standard</div>
+                    </div>
+                    <div class="pri-option" data-p="low" onclick="selectPriority('low')">
+                      <div class="pri-icon">🟢</div>
+                      <div class="pri-label" style="color:#065F46">Low</div>
+                      <div style="font-size:10px;color:var(--grey-400);margin-top:2px">When Possible</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-step-nav">
+                  <button class="btn btn-secondary" onclick="prevStep(2)">← Back</button>
+                  <button class="btn btn-primary btn-lg" onclick="nextStep(2)">Next: Description →</button>
+                </div>
+              </div>
+
+              <!-- Step 3: Description -->
+              <div class="step-pane" id="step-3">
+                <h2 style="font-size:20px;margin-bottom:4px">Describe Your Issue</h2>
+                <p class="text-muted text-sm" style="margin-bottom:24px">Be as detailed as possible — this helps us resolve it faster.</p>
+
+                <div class="form-group">
+                  <label class="form-label">Detailed Description <span class="required">*</span></label>
+                  <textarea class="form-control" id="f-desc" rows="6" placeholder="Describe what happened, what you expected, and when it occurred…" oninput="updateCharCount()"></textarea>
+                  <div class="char-counter" id="char-counter">0 / 2000 characters</div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Attach Files (optional)</label>
+                  <div class="upload-zone" id="upload-zone"
+                    ondragover="this.classList.add('drag-active');event.preventDefault()"
+                    ondragleave="this.classList.remove('drag-active')"
+                    ondrop="handleDrop(event)"
+                    onclick="document.getElementById('file-input').click()">
+                    <div class="upload-icon">📎</div>
+                    <p><strong>Click to upload</strong> or drag & drop</p>
+                    <p style="font-size:11px;margin-top:4px">Screenshots, logs, receipts — max 10MB</p>
+                    <input type="file" id="file-input" style="display:none" multiple accept="image/*,.pdf,.txt,.log" onchange="showFiles(this.files)">
+                  </div>
+                  <div id="file-list" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"></div>
+                </div>
+
+                <div class="form-step-nav">
+                  <button class="btn btn-secondary" onclick="prevStep(3)">← Back</button>
+                  <button class="btn btn-primary btn-lg" onclick="nextStep(3)">Review →</button>
+                </div>
+              </div>
+
+              <!-- Step 4: Review -->
+              <div class="step-pane" id="step-4">
+                <h2 style="font-size:20px;margin-bottom:4px">Review & Submit</h2>
+                <p class="text-muted text-sm" style="margin-bottom:24px">Please verify your complaint details before submitting.</p>
+
+                <div class="card" style="margin-bottom:20px;border-color:var(--indigo);background:var(--indigo-50)">
+                  <div class="card-body" style="padding:20px">
+                    <table class="summary-table" id="review-table"></table>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">
+                    <input type="checkbox" id="agree-cb" style="margin-top:3px">
+                    <span class="text-sm" style="color:var(--grey-700)">I confirm that the information provided is accurate and I agree to the <a href="#" style="color:var(--indigo)">terms of service</a>.</span>
+                  </label>
+                </div>
+
+                <div class="form-step-nav">
+                  <button class="btn btn-secondary" onclick="prevStep(4)">← Back</button>
+                  <button class="btn btn-primary btn-lg" id="submit-btn" onclick="submitComplaint()">🚀 Submit Complaint</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Success Screen -->
+          <div class="success-screen card" id="success-screen">
+            <div class="card-body" style="text-align:center;padding:60px 40px">
+              <div class="success-icon">✅</div>
+              <h2 style="font-size:26px;margin-bottom:8px">Complaint Submitted!</h2>
+              <p class="text-muted" style="margin-bottom:8px">Your complaint has been registered and assigned a tracking ID.</p>
+              <div style="display:inline-block;background:var(--indigo-50);border:2px solid var(--indigo);border-radius:var(--radius-md);padding:12px 28px;margin:16px 0">
+                <div style="font-size:11px;color:var(--grey-500);font-weight:600">TRACKING ID</div>
+                <div style="font-size:24px;font-weight:800;color:var(--indigo)" id="success-id">CMP-2024-011</div>
+              </div>
+              <p class="text-sm text-muted" style="margin-bottom:24px">We'll notify you via email with updates. Expected first response within <strong>4 hours</strong>.</p>
+              <div style="display:flex;gap:12px;justify-content:center">
+                <a href="complaints.html" class="btn btn-secondary">View All Complaints</a>
+                <a href="index.html" class="btn btn-primary">Go to Dashboard</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SIDEBAR TIPS -->
+        <div>
+          <div class="tips-card">
+            <h4>💡 Tips for Faster Resolution</h4>
+            <div class="tip-item"><span class="tip-icon">✅</span><span>Include order/reference numbers when available</span></div>
+            <div class="tip-item"><span class="tip-icon">📸</span><span>Attach screenshots for technical issues</span></div>
+            <div class="tip-item"><span class="tip-icon">📅</span><span>Mention when the issue first occurred</span></div>
+            <div class="tip-item"><span class="tip-icon">🎯</span><span>Choose the correct category for faster routing</span></div>
+            <div class="tip-item"><span class="tip-icon">📞</span><span>Add your phone for critical issues</span></div>
+          </div>
+
+          <div class="sla-card">
+            <div class="card-header" style="padding:0 0 12px;border-bottom:1px solid var(--grey-100);margin-bottom:4px">
+              <span class="card-title">⏱ Response SLAs</span>
+            </div>
+            <div class="sla-row">
+              <span>🔴 Critical</span>
+              <span class="badge badge-critical">Within 1 hour</span>
+            </div>
+            <div class="sla-row">
+              <span>🟠 High</span>
+              <span class="badge badge-high">Within 4 hours</span>
+            </div>
+            <div class="sla-row">
+              <span>🟡 Medium</span>
+              <span class="badge badge-medium">Within 24 hours</span>
+            </div>
+            <div class="sla-row">
+              <span>🟢 Low</span>
+              <span class="badge badge-low">Within 72 hours</span>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:20px">
+            <div class="card-body" style="padding:20px">
+              <h4 style="font-size:14px;font-weight:700;margin-bottom:12px">📞 Emergency Contact</h4>
+              <p class="text-sm text-muted" style="margin-bottom:10px">For critical system outages or security issues:</p>
+              <a href="tel:18005551234" class="btn btn-danger w-full" style="justify-content:center">📞 +1 800-555-1234</a>
+              <p class="text-sm text-muted" style="margin-top:10px;text-align:center">Available 24/7</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+let currentStep = 1;
+let selectedCategory = '';
+let selectedPriority = 'medium';
+
+document.addEventListener('DOMContentLoaded', () => {
+  renderTopbar('Submit Complaint', '— New Request');
+
+  // Render category grid
+  document.getElementById('cat-grid').innerHTML = CMS.categories.map(c => `
+    <div class="cat-option" data-cat="${c.id}" onclick="selectCategory('${c.id}')">
+      <div class="cat-icon">${c.icon}</div>
+      <div class="cat-label">${c.label}</div>
+    </div>
+  `).join('');
+});
+
+function nextStep(from) {
+  if (!validateStep(from)) return;
+  goToStep(from + 1);
+}
+
+function prevStep(from) {
+  goToStep(from - 1);
+}
+
+function validateStep(step) {
+  if (step === 1) {
+    const name = document.getElementById('f-name').value.trim();
+    const email = document.getElementById('f-email').value.trim();
+    const title = document.getElementById('f-title').value.trim();
+    if (!name || !email || !title) {
+      showToast('Missing Fields', 'Please fill in all required fields.', 'error');
+      return false;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showToast('Invalid Email', 'Please enter a valid email address.', 'error');
+      return false;
+    }
+  }
+  if (step === 2 && !selectedCategory) {
+    showToast('Select Category', 'Please choose a complaint category.', 'error');
+    return false;
+  }
+  if (step === 3) {
+    const desc = document.getElementById('f-desc').value.trim();
+    if (desc.length < 20) {
+      showToast('Too Short', 'Please provide at least 20 characters of description.', 'error');
+      return false;
+    }
+  }
+  if (step === 4) {
+    if (!document.getElementById('agree-cb').checked) {
+      showToast('Confirmation Required', 'Please agree to the terms to submit.', 'warning');
+      return false;
+    }
+  }
+  return true;
+}
+
+function goToStep(step) {
+  // hide all panes
+  document.querySelectorAll('.step-pane').forEach(p => p.classList.remove('show'));
+  document.getElementById(`step-${step}`).classList.add('show');
+
+  // update tabs
+  for (let i = 1; i <= 4; i++) {
+    const tab = document.getElementById(`tab-${i}`);
+    tab.classList.remove('active', 'done');
+    if (i < step) tab.classList.add('done');
+    else if (i === step) tab.classList.add('active');
+  }
+
+  if (step === 4) buildReview();
+  currentStep = step;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function selectCategory(id) {
+  selectedCategory = id;
+  document.querySelectorAll('.cat-option').forEach(el => el.classList.remove('selected'));
+  document.querySelector(`[data-cat="${id}"]`).classList.add('selected');
+}
+
+function selectPriority(p) {
+  selectedPriority = p;
+  document.querySelectorAll('.pri-option').forEach(el => {
+    el.className = 'pri-option';
+  });
+  document.querySelector(`[data-p="${p}"]`).classList.add(`selected-${p}`);
+}
+
+function updateCharCount() {
+  const val = document.getElementById('f-desc').value;
+  const c = document.getElementById('char-counter');
+  c.textContent = `${val.length} / 2000 characters`;
+  c.className = 'char-counter' + (val.length > 1800 ? ' warn' : '') + (val.length > 2000 ? ' over' : '');
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.remove('drag-active');
+  showFiles(e.dataTransfer.files);
+}
+
+function showFiles(files) {
+  const list = document.getElementById('file-list');
+  Array.from(files).forEach(f => {
+    const chip = document.createElement('div');
+    chip.style.cssText = 'background:var(--indigo-50);border:1px solid var(--indigo);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;color:var(--indigo);display:flex;gap:6px;align-items:center';
+    chip.innerHTML = `📎 ${f.name} <span style="cursor:pointer;color:var(--grey-400)" onclick="this.parentElement.remove()">✕</span>`;
+    list.appendChild(chip);
+  });
+  showToast('Files Added', `${files.length} file(s) attached.`, 'success', 2000);
+}
+
+function buildReview() {
+  const cat = CMS.getCategoryInfo(selectedCategory);
+  const rows = [
+    ['Name', document.getElementById('f-name').value],
+    ['Email', document.getElementById('f-email').value],
+    ['Title', document.getElementById('f-title').value],
+    ['Category', cat ? `${cat.icon} ${cat.label}` : '—'],
+    ['Priority', selectedPriority || 'medium'],
+    ['Description', (document.getElementById('f-desc').value || '').substring(0, 100) + (document.getElementById('f-desc').value.length > 100 ? '…' : '')],
+  ];
+  document.getElementById('review-table').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+}
+
+function submitComplaint() {
+  if (!validateStep(4)) return;
+  const btn = document.getElementById('submit-btn');
+  btn.textContent = '⏳ Submitting…';
+  btn.disabled = true;
+
+  setTimeout(() => {
+    const c = CMS.addComplaint({
+      title: document.getElementById('f-title').value,
+      customer: document.getElementById('f-name').value,
+      email: document.getElementById('f-email').value,
+      category: selectedCategory,
+      priority: selectedPriority,
+      description: document.getElementById('f-desc').value,
+    });
+    document.getElementById('success-id').textContent = c.id;
+    document.getElementById('form-card').style.display = 'none';
+    document.getElementById('success-screen').style.display = 'block';
+    document.querySelector('.steps-indicator').style.display = 'none';
+    showToast('Submitted!', `Complaint ${c.id} has been created.`, 'success', 5000);
+  }, 1400);
+}
+</script>
+</body>
+</html>

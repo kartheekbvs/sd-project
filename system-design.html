@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>System Design — ComplaintHub</title>
+  <meta name="description" content="Architecture and system design of the ComplaintHub complaint management system.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Architecture Diagram ── */
+    .arch-diagram {
+      background: var(--white);
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius-xl);
+      padding: 40px 32px;
+      box-shadow: var(--shadow-md);
+      margin-bottom: 32px;
+      overflow-x: auto;
+      position: relative;
+    }
+
+    .arch-canvas {
+      min-width: 900px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+
+    /* Layer labels */
+    .arch-layer {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 8px;
+      position: relative;
+    }
+
+    .layer-label {
+      width: 120px;
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--grey-400);
+      text-align: right;
+    }
+
+    .layer-nodes {
+      flex: 1;
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .arch-node {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 16px 20px;
+      border-radius: var(--radius-lg);
+      border: 2px solid var(--grey-200);
+      background: var(--white);
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.34, 1.2, 0.64, 1);
+      min-width: 110px;
+      text-align: center;
+      position: relative;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .arch-node:hover {
+      transform: translateY(-6px) scale(1.04);
+      border-color: var(--indigo);
+      box-shadow: var(--shadow-lg), 0 0 0 3px rgba(79,70,229,0.1);
+      z-index: 10;
+    }
+
+    .arch-node.selected {
+      border-color: var(--indigo);
+      background: var(--indigo-50);
+      box-shadow: var(--shadow-lg), 0 0 0 4px rgba(79,70,229,0.15);
+    }
+
+    .arch-node .node-icon { font-size: 28px; }
+    .arch-node .node-label { font-size: 12px; font-weight: 700; color: var(--grey-900); }
+    .arch-node .node-sub { font-size: 10px; color: var(--grey-400); }
+
+    /* Color variants */
+    .node-blue { border-color: #BFDBFE; background: linear-gradient(135deg, #EFF6FF, #DBEAFE); }
+    .node-indigo { border-color: #C7D2FE; background: linear-gradient(135deg, #EEF2FF, #E0E7FF); }
+    .node-green { border-color: #A7F3D0; background: linear-gradient(135deg, #ECFDF5, #D1FAE5); }
+    .node-amber { border-color: #FDE68A; background: linear-gradient(135deg, #FFFBEB, #FEF3C7); }
+    .node-red { border-color: #FECACA; background: linear-gradient(135deg, #FEF2F2, #FEE2E2); }
+    .node-purple { border-color: #DDD6FE; background: linear-gradient(135deg, #F5F3FF, #EDE9FE); }
+    .node-grey { border-color: var(--grey-200); background: linear-gradient(135deg, var(--grey-50), var(--grey-100)); }
+
+    /* Arrows between layers */
+    .arch-arrow {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 40px;
+      position: relative;
+      margin: -4px 0;
+    }
+
+    .arrow-line {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .arrow-stem {
+      width: 2px;
+      background: linear-gradient(180deg, var(--indigo), var(--grey-300));
+      border-radius: 2px;
+      animation: flowDown 1.5s ease infinite;
+    }
+
+    .arrow-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--grey-400);
+      background: var(--white);
+      padding: 2px 8px;
+      border-radius: 99px;
+      border: 1px solid var(--grey-200);
+      white-space: nowrap;
+    }
+
+    @keyframes flowDown {
+      0% { background-position: 0 0; }
+      100% { background-position: 0 100%; }
+    }
+
+    .bidirectional { display: flex; align-items: center; gap: 4px; }
+    .arrow-h {
+      height: 2px;
+      width: 100%;
+      background: linear-gradient(90deg, var(--indigo), var(--purple));
+      border-radius: 2px;
+      position: relative;
+    }
+    .arrow-h::after {
+      content: '→';
+      position: absolute;
+      right: -8px; top: -9px;
+      font-size: 14px;
+      color: var(--purple);
+    }
+
+    /* Connector SVG */
+    .connectors {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Detail Panel ── */
+    .detail-panel {
+      background: var(--white);
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius-xl);
+      padding: 28px 32px;
+      margin-bottom: 32px;
+      box-shadow: var(--shadow-sm);
+      animation: fadeSlide 0.35s ease;
+      display: none;
+    }
+    .detail-panel.show { display: block; }
+    @keyframes fadeSlide { from { opacity:0;transform:translateY(8px); } to { opacity:1;transform:none; } }
+
+    .detail-panel h2 { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
+    .detail-panel .desc { font-size: 14px; color: var(--grey-600); margin-bottom: 20px; line-height: 1.7; }
+
+    .tech-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+    .tech-pill {
+      padding: 5px 14px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--indigo-50);
+      color: var(--indigo);
+      border: 1px solid #C7D2FE;
+    }
+
+    .detail-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .d-section-title { font-size: 13px; font-weight: 700; color: var(--grey-700); margin-bottom: 8px; }
+    .d-list { list-style: none; }
+    .d-list li { font-size: 13px; color: var(--grey-600); padding: 4px 0; border-bottom: 1px solid var(--grey-100); display: flex; align-items: center; gap: 6px; }
+    .d-list li:last-child { border-bottom: none; }
+    .d-list li::before { content: '→'; color: var(--indigo); font-weight: 700; }
+
+    /* ── Patterns Grid ── */
+    .patterns-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 32px; }
+    .pattern-card {
+      background: var(--white);
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      transition: all 0.3s cubic-bezier(0.34, 1.2, 0.64, 1);
+      cursor: default;
+    }
+    .pattern-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-md); border-color: var(--indigo); }
+    .pattern-icon { font-size: 32px; margin-bottom: 12px; }
+    .pattern-name { font-family: 'Sora', sans-serif; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+    .pattern-desc { font-size: 13px; color: var(--grey-600); line-height: 1.6; }
+    .pattern-badge { display: inline-block; margin-top: 10px; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; background: var(--indigo-50); color: var(--indigo); }
+
+    /* ── Data Flow ── */
+    .flow-steps { display: flex; gap: 0; align-items: stretch; flex-wrap: wrap; margin-bottom: 32px; }
+    .flow-step {
+      flex: 1;
+      min-width: 130px;
+      background: var(--white);
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius-lg);
+      padding: 20px 16px;
+      text-align: center;
+      position: relative;
+      transition: var(--transition);
+    }
+    .flow-step:hover { box-shadow: var(--shadow-md); }
+    .flow-step:not(:last-child)::after {
+      content: '→';
+      position: absolute;
+      right: -17px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 22px;
+      color: var(--indigo);
+      font-weight: 700;
+      z-index: 2;
+      background: var(--white);
+    }
+    .flow-step-icon { font-size: 28px; margin-bottom: 8px; }
+    .flow-step-label { font-size: 12px; font-weight: 700; color: var(--grey-900); margin-bottom: 4px; }
+    .flow-step-desc { font-size: 11px; color: var(--grey-500); }
+    .flow-step-num {
+      position: absolute;
+      top: -10px; left: 50%; transform: translateX(-50%);
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      background: var(--indigo);
+      color: white;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    /* ── Database Schema ── */
+    .schema-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 32px; }
+    .schema-table {
+      background: var(--white);
+      border: 1.5px solid var(--grey-200);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      font-size: 12.5px;
+      box-shadow: var(--shadow-xs);
+      transition: var(--transition);
+    }
+    .schema-table:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
+    .schema-header {
+      padding: 10px 14px;
+      font-weight: 800;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .schema-row { padding: 7px 14px; border-top: 1px solid var(--grey-100); display: flex; justify-content: space-between; color: var(--grey-700); }
+    .schema-row .field-name { font-weight: 600; font-family: monospace; font-size: 12px; }
+    .schema-row .field-type { font-size: 11px; color: var(--grey-400); }
+    .schema-row .pk { color: var(--amber); font-size: 10px; font-weight: 700; }
+    .schema-row .fk { color: var(--blue); font-size: 10px; font-weight: 700; }
+
+    /* ── Non-functional ── */
+    .nfr-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .nfr-card {
+      background: var(--white);
+      border: 1px solid var(--grey-200);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      text-align: center;
+      transition: var(--transition);
+    }
+    .nfr-card:hover { box-shadow: var(--shadow-md); transform: translateY(-3px); }
+    .nfr-icon { font-size: 30px; margin-bottom: 8px; }
+    .nfr-title { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+    .nfr-value { font-family: 'Sora', sans-serif; font-size: 22px; font-weight: 800; color: var(--indigo); }
+    .nfr-unit { font-size: 11px; color: var(--grey-400); }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main">
+    <header class="topbar" id="topbar"></header>
+    <div class="page-content">
+
+      <!-- Page Header -->
+      <div style="margin-bottom:32px">
+        <div style="display:inline-flex;align-items:center;gap:8px;background:var(--indigo-50);border:1px solid #C7D2FE;border-radius:99px;padding:6px 16px;font-size:12px;font-weight:700;color:var(--indigo);margin-bottom:14px">
+          🏗️ SYSTEM DESIGN
+        </div>
+        <h1 style="font-family:'Sora',sans-serif;font-size:32px;font-weight:800;margin-bottom:8px;line-height:1.2">
+          How ComplaintHub is Built
+        </h1>
+        <p style="font-size:15px;color:var(--grey-600);max-width:680px;line-height:1.7">
+          A deep dive into the architecture, design patterns, data models, and engineering decisions behind the ComplaintHub complaint management system. Click any component to explore its role.
+        </p>
+      </div>
+
+      <!-- Architecture Diagram -->
+      <div style="font-family:'Sora',sans-serif;font-size:16px;font-weight:700;margin-bottom:16px">
+        🏛 System Architecture — Interactive Diagram
+        <span style="font-family:'Inter',sans-serif;font-size:12px;font-weight:500;color:var(--grey-400);margin-left:8px">Click any node to learn more</span>
+      </div>
+
+      <div class="arch-diagram">
+        <div class="arch-canvas">
+
+          <!-- Layer 1: Client -->
+          <div class="arch-layer">
+            <div class="layer-label">Client Layer</div>
+            <div class="layer-nodes">
+              <div class="arch-node node-blue" onclick="showDetail('spa')" id="node-spa">
+                <div class="node-icon">💻</div>
+                <div class="node-label">SPA Frontend</div>
+                <div class="node-sub">HTML/CSS/JS</div>
+              </div>
+              <div class="arch-node node-blue" onclick="showDetail('mobile')" id="node-mobile">
+                <div class="node-icon">📱</div>
+                <div class="node-label">Mobile App</div>
+                <div class="node-sub">React Native</div>
+              </div>
+              <div class="arch-node node-grey" onclick="showDetail('email')" id="node-email">
+                <div class="node-icon">📧</div>
+                <div class="node-label">Email Intake</div>
+                <div class="node-sub">IMAP/SMTP</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Arrow 1 -->
+          <div class="arch-arrow">
+            <div class="arrow-line">
+              <div class="arrow-label">HTTPS / REST + WebSocket</div>
+              <div class="arrow-stem" style="height:20px"></div>
+              <div style="color:var(--indigo);font-size:16px">↕</div>
+            </div>
+          </div>
+
+          <!-- Layer 2: API Gateway -->
+          <div class="arch-layer">
+            <div class="layer-label">Gateway</div>
+            <div class="layer-nodes">
+              <div class="arch-node node-indigo" onclick="showDetail('gateway')" id="node-gateway">
+                <div class="node-icon">🔀</div>
+                <div class="node-label">API Gateway</div>
+                <div class="node-sub">Routing · Auth · Rate Limit</div>
+              </div>
+              <div class="arch-node node-indigo" onclick="showDetail('ws')" id="node-ws">
+                <div class="node-icon">⚡</div>
+                <div class="node-label">WebSocket Hub</div>
+                <div class="node-sub">Real-time Events</div>
+              </div>
+              <div class="arch-node node-indigo" onclick="showDetail('cdn')" id="node-cdn">
+                <div class="node-icon">🌐</div>
+                <div class="node-label">CDN / Load Balancer</div>
+                <div class="node-sub">Traffic Distribution</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Arrow 2 -->
+          <div class="arch-arrow">
+            <div class="arrow-line">
+              <div class="arrow-label">Internal RPC / HTTP</div>
+              <div class="arrow-stem" style="height:20px"></div>
+              <div style="color:var(--indigo);font-size:16px">↓</div>
+            </div>
+          </div>
+
+          <!-- Layer 3: Microservices -->
+          <div class="arch-layer">
+            <div class="layer-label">Services</div>
+            <div class="layer-nodes">
+              <div class="arch-node node-purple" onclick="showDetail('complaint-svc')" id="node-complaint-svc">
+                <div class="node-icon">📋</div>
+                <div class="node-label">Complaint Service</div>
+                <div class="node-sub">Core CRUD + Workflow</div>
+              </div>
+              <div class="arch-node node-purple" onclick="showDetail('notif-svc')" id="node-notif-svc">
+                <div class="node-icon">🔔</div>
+                <div class="node-label">Notification Svc</div>
+                <div class="node-sub">Email · SMS · Push</div>
+              </div>
+              <div class="arch-node node-purple" onclick="showDetail('analytics-svc')" id="node-analytics-svc">
+                <div class="node-icon">📊</div>
+                <div class="node-label">Analytics Service</div>
+                <div class="node-sub">Reports · KPIs</div>
+              </div>
+              <div class="arch-node node-purple" onclick="showDetail('auth-svc')" id="node-auth-svc">
+                <div class="node-icon">🔐</div>
+                <div class="node-label">Auth Service</div>
+                <div class="node-sub">JWT · RBAC · SSO</div>
+              </div>
+              <div class="arch-node node-amber" onclick="showDetail('ai-svc')" id="node-ai-svc">
+                <div class="node-icon">🤖</div>
+                <div class="node-label">AI Classifier</div>
+                <div class="node-sub">Priority · Routing</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Arrow 3 -->
+          <div class="arch-arrow">
+            <div class="arrow-line">
+              <div class="arrow-label">Pub/Sub Events (Kafka)</div>
+              <div class="arrow-stem" style="height:20px"></div>
+              <div style="color:var(--indigo);font-size:16px">↕</div>
+            </div>
+          </div>
+
+          <!-- Layer 4: Message Broker -->
+          <div class="arch-layer">
+            <div class="layer-label">Event Bus</div>
+            <div class="layer-nodes">
+              <div class="arch-node node-amber" onclick="showDetail('kafka')" id="node-kafka" style="min-width:160px">
+                <div class="node-icon">🚌</div>
+                <div class="node-label">Message Broker (Kafka)</div>
+                <div class="node-sub">complaint.created · status.changed · sla.breach</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Arrow 4 -->
+          <div class="arch-arrow">
+            <div class="arrow-line">
+              <div class="arrow-label">Read / Write</div>
+              <div class="arrow-stem" style="height:20px"></div>
+              <div style="color:var(--indigo);font-size:16px">↓</div>
+            </div>
+          </div>
+
+          <!-- Layer 5: Data -->
+          <div class="arch-layer">
+            <div class="layer-label">Data Layer</div>
+            <div class="layer-nodes">
+              <div class="arch-node node-green" onclick="showDetail('db')" id="node-db">
+                <div class="node-icon">🗄️</div>
+                <div class="node-label">PostgreSQL</div>
+                <div class="node-sub">Primary Database</div>
+              </div>
+              <div class="arch-node node-red" onclick="showDetail('cache')" id="node-cache">
+                <div class="node-icon">⚡</div>
+                <div class="node-label">Redis Cache</div>
+                <div class="node-sub">Sessions · Hot Data</div>
+              </div>
+              <div class="arch-node node-green" onclick="showDetail('search')" id="node-search">
+                <div class="node-icon">🔍</div>
+                <div class="node-label">Elasticsearch</div>
+                <div class="node-sub">Full-text Search</div>
+              </div>
+              <div class="arch-node node-grey" onclick="showDetail('storage')" id="node-storage">
+                <div class="node-icon">🪣</div>
+                <div class="node-label">Object Storage</div>
+                <div class="node-sub">S3 – Attachments</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Detail Panel -->
+      <div class="detail-panel" id="detail-panel">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px">
+          <div>
+            <h2 id="dp-title">Component</h2>
+            <div id="dp-subtitle" style="font-size:13px;color:var(--grey-500)"></div>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('detail-panel').classList.remove('show');document.querySelectorAll('.arch-node').forEach(n=>n.classList.remove('selected'))">✕ Close</button>
+        </div>
+        <p class="desc" id="dp-desc"></p>
+        <div class="tech-pills" id="dp-tech"></div>
+        <div class="detail-grid-2" id="dp-grid"></div>
+      </div>
+
+      <!-- Data Flow -->
+      <div style="font-family:'Sora',sans-serif;font-size:16px;font-weight:700;margin-bottom:16px">
+        🔄 Complaint Lifecycle Data Flow
+      </div>
+      <div class="flow-steps" style="gap:24px;margin-bottom:32px">
+        <div class="flow-step">
+          <div class="flow-step-num">1</div>
+          <div class="flow-step-icon">📝</div>
+          <div class="flow-step-label">User Submits</div>
+          <div class="flow-step-desc">SPA form → REST API</div>
+        </div>
+        <div class="flow-step" style="margin-left:20px">
+          <div class="flow-step-num">2</div>
+          <div class="flow-step-icon">🔀</div>
+          <div class="flow-step-label">Gateway Validates</div>
+          <div class="flow-step-desc">Auth, rate limit, schema</div>
+        </div>
+        <div class="flow-step" style="margin-left:20px">
+          <div class="flow-step-num">3</div>
+          <div class="flow-step-icon">🤖</div>
+          <div class="flow-step-label">AI Classifier</div>
+          <div class="flow-step-desc">Priority & category auto-tag</div>
+        </div>
+        <div class="flow-step" style="margin-left:20px">
+          <div class="flow-step-num">4</div>
+          <div class="flow-step-icon">🗄️</div>
+          <div class="flow-step-label">Persisted to DB</div>
+          <div class="flow-step-desc">PostgreSQL + Cache invalidation</div>
+        </div>
+        <div class="flow-step" style="margin-left:20px">
+          <div class="flow-step-num">5</div>
+          <div class="flow-step-icon">🚌</div>
+          <div class="flow-step-label">Events Published</div>
+          <div class="flow-step-desc">Kafka: complaint.created</div>
+        </div>
+        <div class="flow-step" style="margin-left:20px">
+          <div class="flow-step-num">6</div>
+          <div class="flow-step-icon">🔔</div>
+          <div class="flow-step-label">Notify Stakeholders</div>
+          <div class="flow-step-desc">Email + push + WebSocket</div>
+        </div>
+        <div class="flow-step" style="margin-left:20px">
+          <div class="flow-step-num">7</div>
+          <div class="flow-step-icon">✅</div>
+          <div class="flow-step-label">Agent Resolves</div>
+          <div class="flow-step-desc">Status update → event bus</div>
+        </div>
+      </div>
+
+      <!-- Design Patterns -->
+      <div style="font-family:'Sora',sans-serif;font-size:16px;font-weight:700;margin-bottom:16px">
+        🧩 Design Patterns Used
+      </div>
+      <div class="patterns-grid">
+        <div class="pattern-card">
+          <div class="pattern-icon">👁️</div>
+          <div class="pattern-name">Observer Pattern</div>
+          <div class="pattern-desc">Components subscribe to complaint events. When status changes, all subscribers (UI, notifications, analytics) are notified automatically without tight coupling.</div>
+          <span class="pattern-badge">Event-Driven</span>
+        </div>
+        <div class="pattern-card">
+          <div class="pattern-icon">📦</div>
+          <div class="pattern-name">Repository Pattern</div>
+          <div class="pattern-desc">Data access logic is abstracted behind repository interfaces. Services never interact with the database directly — enabling easy testing and swappable storage backends.</div>
+          <span class="pattern-badge">Data Access</span>
+        </div>
+        <div class="pattern-card">
+          <div class="pattern-icon">⚡</div>
+          <div class="pattern-name">CQRS</div>
+          <div class="pattern-desc">Commands (write) and Queries (read) are separated. The complaint write path uses PostgreSQL while the read/search path hits Elasticsearch — each optimized independently.</div>
+          <span class="pattern-badge">Scalability</span>
+        </div>
+        <div class="pattern-card">
+          <div class="pattern-icon">🔗</div>
+          <div class="pattern-name">Chain of Responsibility</div>
+          <div class="pattern-desc">Complaint processing passes through a chain of handlers: validation → AI classification → persistence → notification → audit. Each handler processes or passes to the next.</div>
+          <span class="pattern-badge">Processing Pipeline</span>
+        </div>
+        <div class="pattern-card">
+          <div class="pattern-icon">🏭</div>
+          <div class="pattern-name">Factory Pattern</div>
+          <div class="pattern-desc">NotificationFactory creates the correct notifier (Email, SMS, Push) based on user preferences and complaint priority without the caller knowing implementation details.</div>
+          <span class="pattern-badge">Creational</span>
+        </div>
+        <div class="pattern-card">
+          <div class="pattern-icon">🗺️</div>
+          <div class="pattern-name">Strategy Pattern</div>
+          <div class="pattern-desc">SLA calculation strategy is injected at runtime. Different strategies for Critical/High/Medium/Low priorities swap in without changing the core SLA engine.</div>
+          <span class="pattern-badge">Behavioral</span>
+        </div>
+      </div>
+
+      <!-- Database Schema -->
+      <div style="font-family:'Sora',sans-serif;font-size:16px;font-weight:700;margin-bottom:16px">
+        🗄️ Core Database Schema (PostgreSQL)
+      </div>
+      <div class="schema-grid">
+        <div class="schema-table">
+          <div class="schema-header" style="background:linear-gradient(135deg,#E0E7FF,#EEF2FF);border-bottom:2px solid #C7D2FE">
+            <span>📋</span> complaints
+          </div>
+          <div class="schema-row"><span class="field-name">id</span><span class="field-type">UUID <span class="pk">PK</span></span></div>
+          <div class="schema-row"><span class="field-name">title</span><span class="field-type">VARCHAR(500)</span></div>
+          <div class="schema-row"><span class="field-name">description</span><span class="field-type">TEXT</span></div>
+          <div class="schema-row"><span class="field-name">category_id</span><span class="field-type">UUID <span class="fk">FK</span></span></div>
+          <div class="schema-row"><span class="field-name">priority</span><span class="field-type">ENUM</span></div>
+          <div class="schema-row"><span class="field-name">status</span><span class="field-type">ENUM</span></div>
+          <div class="schema-row"><span class="field-name">customer_id</span><span class="field-type">UUID <span class="fk">FK</span></span></div>
+          <div class="schema-row"><span class="field-name">agent_id</span><span class="field-type">UUID <span class="fk">FK</span></span></div>
+          <div class="schema-row"><span class="field-name">created_at</span><span class="field-type">TIMESTAMPTZ</span></div>
+          <div class="schema-row"><span class="field-name">sla_deadline</span><span class="field-type">TIMESTAMPTZ</span></div>
+          <div class="schema-row"><span class="field-name">resolved_at</span><span class="field-type">TIMESTAMPTZ</span></div>
+        </div>
+        <div class="schema-table">
+          <div class="schema-header" style="background:linear-gradient(135deg,#ECFDF5,#D1FAE5);border-bottom:2px solid #A7F3D0">
+            <span>👤</span> users / agents
+          </div>
+          <div class="schema-row"><span class="field-name">id</span><span class="field-type">UUID <span class="pk">PK</span></span></div>
+          <div class="schema-row"><span class="field-name">email</span><span class="field-type">VARCHAR(254)</span></div>
+          <div class="schema-row"><span class="field-name">name</span><span class="field-type">VARCHAR(200)</span></div>
+          <div class="schema-row"><span class="field-name">role</span><span class="field-type">ENUM</span></div>
+          <div class="schema-row"><span class="field-name">department_id</span><span class="field-type">UUID <span class="fk">FK</span></span></div>
+          <div class="schema-row"><span class="field-name">is_active</span><span class="field-type">BOOLEAN</span></div>
+          <div class="schema-row"><span class="field-name">created_at</span><span class="field-type">TIMESTAMPTZ</span></div>
+          <div class="schema-row"><span class="field-name">last_login</span><span class="field-type">TIMESTAMPTZ</span></div>
+        </div>
+        <div class="schema-table">
+          <div class="schema-header" style="background:linear-gradient(135deg,#FFFBEB,#FEF3C7);border-bottom:2px solid #FDE68A">
+            <span>🕐</span> timeline_events
+          </div>
+          <div class="schema-row"><span class="field-name">id</span><span class="field-type">UUID <span class="pk">PK</span></span></div>
+          <div class="schema-row"><span class="field-name">complaint_id</span><span class="field-type">UUID <span class="fk">FK</span></span></div>
+          <div class="schema-row"><span class="field-name">actor_id</span><span class="field-type">UUID <span class="fk">FK</span></span></div>
+          <div class="schema-row"><span class="field-name">event_type</span><span class="field-type">VARCHAR(100)</span></div>
+          <div class="schema-row"><span class="field-name">payload</span><span class="field-type">JSONB</span></div>
+          <div class="schema-row"><span class="field-name">created_at</span><span class="field-type">TIMESTAMPTZ</span></div>
+        </div>
+      </div>
+
+      <!-- Non-Functional Requirements -->
+      <div style="font-family:'Sora',sans-serif;font-size:16px;font-weight:700;margin-bottom:16px">
+        ⚙️ Non-Functional Requirements
+      </div>
+      <div class="nfr-grid" style="margin-bottom:32px">
+        <div class="nfr-card">
+          <div class="nfr-icon">⚡</div>
+          <div class="nfr-title">Performance</div>
+          <div class="nfr-value">200<span class="nfr-unit">ms</span></div>
+          <div class="nfr-unit">p99 API latency</div>
+        </div>
+        <div class="nfr-card">
+          <div class="nfr-icon">📈</div>
+          <div class="nfr-title">Throughput</div>
+          <div class="nfr-value">10K<span class="nfr-unit">rps</span></div>
+          <div class="nfr-unit">requests per second</div>
+        </div>
+        <div class="nfr-card">
+          <div class="nfr-icon">🟢</div>
+          <div class="nfr-title">Availability</div>
+          <div class="nfr-value">99.9<span class="nfr-unit">%</span></div>
+          <div class="nfr-unit">uptime SLA</div>
+        </div>
+        <div class="nfr-card">
+          <div class="nfr-icon">🔒</div>
+          <div class="nfr-title">Security</div>
+          <div class="nfr-value">OWASP<span class="nfr-unit"> Top 10</span></div>
+          <div class="nfr-unit">compliance assured</div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<a href="submit.html" class="fab" title="New Complaint">＋</a>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  renderTopbar('System Design', '— Architecture & Patterns');
+});
+
+const nodeDetails = {
+  spa: {
+    title: '💻 SPA Frontend',
+    subtitle: 'Client Layer — Single Page Application',
+    desc: 'The ComplaintHub frontend is a vanilla HTML/CSS/JavaScript Single Page Application. It renders all views client-side, communicating with the API Gateway via REST for CRUD operations and WebSocket for real-time event streaming. The 3D design system uses CSS perspective transforms and glassmorphism for a premium user experience without heavy frameworks.',
+    tech: ['HTML5', 'Vanilla CSS', 'JavaScript ES2023', 'Chart.js', 'CSS Grid', 'CSS 3D Transforms'],
+    responsibilities: ['Complaint submission forms', 'Real-time status updates via WebSocket', 'Analytics charts and dashboards', 'Responsive layout for all viewports'],
+    patterns: ['Observer (event listeners)', 'MVC-lite (data/view separation)', 'Lazy rendering', 'SPA Router'],
+  },
+  gateway: {
+    title: '🔀 API Gateway',
+    subtitle: 'Gateway Layer — Request Entry Point',
+    desc: 'The API Gateway is the single entry point for all external traffic. It handles cross-cutting concerns including JWT authentication verification, user authorization (RBAC), request rate limiting, input validation, and intelligent routing to downstream microservices. It also manages SSL termination and request/response logging.',
+    tech: ['Node.js', 'Express', 'JWT', 'Redis (rate limit)', 'Helmet.js', 'CORS', 'Joi (validation)'],
+    responsibilities: ['JWT authentication', 'Role-based access control', 'Rate limiting (100 req/min)', 'Request routing to services', 'SSL termination'],
+    patterns: ['Gateway pattern', 'Middleware chain', 'Circuit breaker', 'Token bucket (rate limiter)'],
+  },
+  ws: {
+    title: '⚡ WebSocket Hub',
+    subtitle: 'Gateway Layer — Real-time Communication',
+    desc: 'The WebSocket Hub maintains persistent bidirectional connections with connected clients. It receives events from the Kafka message broker and broadcasts them to relevant subscribed clients in real-time. This powers the live activity feed, instant status change notifications, and real-time KPI counter updates on the dashboard.',
+    tech: ['Socket.io', 'Node.js', 'Kafka Consumer', 'Redis Pub/Sub', 'JWT (WS Auth)'],
+    responsibilities: ['Live feed updates', 'Status change broadcasts', 'SLA breach alerts', 'Agent typing indicators'],
+    patterns: ['Pub/Sub', 'Event fan-out', 'Room-based broadcasting'],
+  },
+  'complaint-svc': {
+    title: '📋 Complaint Service',
+    subtitle: 'Core Microservice — Domain Logic',
+    desc: 'The Complaint Service is the heart of the system. It owns the full complaint lifecycle: creation, assignment, status transitions, SLA tracking, resolution, and closure. It applies business rules (SLA policies, escalation rules) and emits domain events to the message broker for other services to react to.',
+    tech: ['Node.js', 'PostgreSQL', 'Prisma ORM', 'Kafka Producer', 'Redis', 'Zod (validation)'],
+    responsibilities: ['Create/Read/Update complaint records', 'Enforce workflow state machine', 'SLA deadline calculation', 'Escalation triggers', 'Domain event emission'],
+    patterns: ['Domain-Driven Design', 'Repository pattern', 'State Machine', 'CQRS (write side)', 'Unit of Work'],
+  },
+  kafka: {
+    title: '🚌 Message Broker (Kafka)',
+    subtitle: 'Event Bus Layer — Asynchronous Decoupling',
+    desc: 'Apache Kafka serves as the central event bus, ensuring all microservices are fully decoupled. When a complaint is created, updated, or breaches SLA, the Complaint Service publishes events to Kafka topics. All interested consumers (Notification, Analytics, Audit, WebSocket Hub) subscribe independently and process at their own pace, ensuring resilience and scalability.',
+    tech: ['Apache Kafka', 'Avro Schema Registry', 'Kafka Streams', 'Kafka Connect'],
+    responsibilities: ['complaint.created events', 'status.changed events', 'sla.breach alerts', 'audit.log streams', 'analytics.ingestion'],
+    patterns: ['Publish/Subscribe', 'Event Sourcing (audit)', 'Consumer Groups', 'Dead Letter Queue'],
+  },
+  db: {
+    title: '🗄️ PostgreSQL Database',
+    subtitle: 'Data Layer — Primary Persistence',
+    desc: 'PostgreSQL serves as the primary relational database for all complaint, user, and agent data. It uses JSONB columns for flexible event payloads, GIN indexes for fast JSON querying, and partial indexes for common filter patterns. The schema uses UUID primary keys for distributed safety and includes row-level security policies for multi-tenant isolation.',
+    tech: ['PostgreSQL 16', 'Prisma Migrations', 'PgBouncer (connection pool)', 'pg_trgm (fuzzy search)', 'JSONB', 'Row-Level Security'],
+    responsibilities: ['Source of truth for all records', 'ACID transaction support', 'Audit trails', 'Complex analytical queries'],
+    patterns: ['Repository pattern', 'Optimistic locking', 'Read replicas for scale', 'Connection pooling'],
+  },
+  cache: {
+    title: '⚡ Redis Cache',
+    subtitle: 'Data Layer — Speed & Sessions',
+    desc: 'Redis provides sub-millisecond access to frequently read data. It caches dashboard KPIs (refreshed every 30s), active user sessions (with TTL), rate limiting counters, and WebSocket room memberships. Cache invalidation follows the write-through strategy: when a complaint is updated, its cache key is immediately invalidated.',
+    tech: ['Redis 7', 'Redis Cluster', 'TTL-based expiry', 'Lua scripts (atomic ops)', 'Redis Pub/Sub'],
+    responsibilities: ['Session store', 'KPI caching', 'Rate limit counters', 'WebSocket room state', 'Distributed locks'],
+    patterns: ['Cache-aside', 'Write-through invalidation', 'Pub/Sub fan-out'],
+  },
+  'auth-svc': {
+    title: '🔐 Auth Service',
+    subtitle: 'Security — Authentication & Authorization',
+    desc: 'The Auth Service handles user registration, login, JWT token issuance, and refresh token rotation. It implements RBAC with fine-grained permissions (admin, agent, viewer, customer). SSO integration is supported via OAuth2/OIDC for enterprise customers. All password hashing uses bcrypt with adaptive cost factors.',
+    tech: ['Node.js', 'JWT (RS256)', 'bcrypt', 'OAuth2/OIDC', 'Redis (token blacklist)', 'TOTP (2FA)'],
+    responsibilities: ['User authentication', 'JWT issuance/validation', 'RBAC enforcement', 'Session management', '2FA support'],
+    patterns: ['Token-based auth', 'Refresh token rotation', 'Permission-based access control'],
+  },
+  'ai-svc': {
+    title: '🤖 AI Classifier',
+    subtitle: 'Intelligence — Auto-triage & Routing',
+    desc: 'The AI Classifier automatically analyzes complaint text using a fine-tuned NLP model to assign priority levels and route to the correct department. It achieves 89% accuracy on category classification and 82% on priority prediction, reducing manual triage time by 70%. The model is retrained monthly on resolved complaints.',
+    tech: ['Python', 'FastAPI', 'Hugging Face Transformers', 'scikit-learn', 'PostgreSQL (training data)', 'Docker'],
+    responsibilities: ['Category classification', 'Priority prediction', 'Sentiment analysis', 'Department routing', 'Duplicate detection'],
+    patterns: ['Microservice isolation', 'Async processing', 'Feedback loop retraining'],
+  },
+  search: {
+    title: '🔍 Elasticsearch',
+    subtitle: 'Data Layer — Full-Text Search',
+    desc: 'Elasticsearch powers the powerful complaint search feature, enabling fuzzy matching, multi-field search across title, description, customer name, and ID. It is kept in sync with PostgreSQL via Kafka Connect. The CQRS read model means heavy search queries never hit the primary database.',
+    tech: ['Elasticsearch 8', 'Kibana', 'Kafka Connect (sync)', 'BM25 ranking', 'Fuzzy queries'],
+    responsibilities: ['Full-text search', 'Faceted filtering', 'Auto-suggestions', 'Advanced analytics aggregations'],
+    patterns: ['CQRS (read side)', 'Event-driven sync', 'Inverted index'],
+  },
+};
+
+function showDetail(id) {
+  const data = nodeDetails[id];
+  if (!data) return;
+
+  document.querySelectorAll('.arch-node').forEach(n => n.classList.remove('selected'));
+  document.getElementById(`node-${id}`)?.classList.add('selected');
+
+  document.getElementById('dp-title').textContent = data.title;
+  document.getElementById('dp-subtitle').textContent = data.subtitle;
+  document.getElementById('dp-desc').textContent = data.desc;
+  document.getElementById('dp-tech').innerHTML = data.tech.map(t => `<span class="tech-pill">${t}</span>`).join('');
+  document.getElementById('dp-grid').innerHTML = `
+    <div>
+      <div class="d-section-title">Responsibilities</div>
+      <ul class="d-list">
+        ${data.responsibilities.map(r => `<li>${r}</li>`).join('')}
+      </ul>
+    </div>
+    <div>
+      <div class="d-section-title">Patterns Applied</div>
+      <ul class="d-list">
+        ${data.patterns.map(p => `<li>${p}</li>`).join('')}
+      </ul>
+    </div>
+  `;
+
+  const panel = document.getElementById('detail-panel');
+  panel.classList.add('show');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+</body>
+</html>

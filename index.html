@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — ComplaintHub</title>
+  <meta name="description" content="Real-time complaint management dashboard with live KPIs, feeds, and analytics.">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    .dashboard-grid { display: grid; grid-template-columns: 1fr 380px; gap: 24px; }
+    .activity-feed .feed-item { animation: none; }
+    .category-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 12px; border-radius: 99px; font-size: 12px; font-weight: 600;
+      cursor: default;
+    }
+    .agent-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--grey-100); }
+    .agent-row:last-child { border-bottom: none; }
+    .agent-bar-wrap { flex: 1; }
+    .agent-name { font-size: 13px; font-weight: 600; color: var(--grey-900); }
+    .agent-dept { font-size: 11px; color: var(--grey-400); }
+    .sla-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--grey-100); }
+    .sla-item:last-child { border-bottom: none; }
+    .sla-bar { height: 6px; border-radius: 99px; background: var(--grey-100); flex: 1; margin: 0 12px; overflow: hidden; }
+    .sla-fill { height: 100%; border-radius: 99px; }
+    @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main">
+    <header class="topbar" id="topbar"></header>
+    <div class="page-content">
+
+      <!-- KPI CARDS -->
+      <div class="kpi-grid" id="kpi-grid">
+        <!-- injected by JS -->
+      </div>
+
+      <div class="dashboard-grid">
+        <!-- LEFT COLUMN -->
+        <div>
+          <!-- Complaint Trend Chart -->
+          <div class="card mb-4" style="margin-bottom:24px">
+            <div class="card-header">
+              <span class="card-title">📈 Complaint Trend — Last 7 Days</span>
+              <div class="flex gap-2">
+                <button class="btn btn-sm btn-secondary" onclick="switchChart('week')">Week</button>
+                <button class="btn btn-sm btn-primary" onclick="switchChart('month')" id="chart-btn-month">Month</button>
+              </div>
+            </div>
+            <div class="card-body" style="padding-top:12px">
+              <div class="chart-container" style="height:220px">
+                <canvas id="trendChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Complaints Table -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">🗂 Recent Complaints</span>
+              <a href="complaints.html" class="btn btn-sm btn-secondary">View All →</a>
+            </div>
+            <div class="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Updated</th>
+                  </tr>
+                </thead>
+                <tbody id="recent-table">
+                  <!-- injected by JS -->
+                </tbody>
+              </table>
+            </div>
+            <div class="card-footer">
+              <span class="text-sm text-muted">Showing 6 of <span id="total-count">0</span> complaints</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <div>
+          <!-- Live Feed -->
+          <div class="card" style="margin-bottom:24px">
+            <div class="card-header">
+              <span class="card-title">⚡ Live Activity</span>
+              <span class="live-badge"><span class="live-badge-dot"></span>LIVE</span>
+            </div>
+            <div class="card-body" style="padding-top:0;max-height:260px;overflow-y:auto" id="live-feed">
+              <!-- injected by JS -->
+            </div>
+          </div>
+
+          <!-- Status Breakdown Donut -->
+          <div class="card" style="margin-bottom:24px">
+            <div class="card-header">
+              <span class="card-title">🍩 Status Breakdown</span>
+            </div>
+            <div class="card-body" style="padding-top:8px">
+              <div class="chart-container" style="height:180px">
+                <canvas id="donutChart"></canvas>
+              </div>
+              <div id="donut-legend" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;justify-content:center"></div>
+            </div>
+          </div>
+
+          <!-- SLA Compliance -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">⏱ SLA Compliance</span>
+              <span class="badge badge-resolved">On Track</span>
+            </div>
+            <div class="card-body" style="padding-top:8px">
+              <div id="sla-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<!-- FAB -->
+<a href="submit.html" class="fab" title="Submit Complaint">＋</a>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  renderTopbar('Dashboard', '— Overview');
+
+  // ── KPI Cards ──
+  const stats = CMS.getStats();
+  const kpiData = [
+    { label: 'Total Complaints', value: stats.total, icon: '📋', color: 'blue', change: '+12%', dir: 'up', sub: 'this month' },
+    { label: 'Open', value: stats.open, icon: '🔴', color: 'red', change: '+3', dir: 'up', sub: 'since yesterday' },
+    { label: 'In Progress', value: stats.inProgress, icon: '🔄', color: 'amber', change: '-2', dir: 'down', sub: 'from last week' },
+    { label: 'Resolved', value: stats.resolved, icon: '✅', color: 'green', change: '+8', dir: 'up', sub: 'this week' },
+  ];
+  document.getElementById('kpi-grid').innerHTML = kpiData.map(k => `
+    <div class="kpi-card ${k.color}">
+      <div class="kpi-icon ${k.color}">${k.icon}</div>
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value count-up" data-target="${k.value}">0</div>
+      <div class="kpi-change ${k.dir}">
+        ${k.dir === 'up' ? '↑' : '↓'} ${k.change}
+        <span style="font-weight:400;color:var(--grey-400)">${k.sub}</span>
+      </div>
+    </div>
+  `).join('');
+  document.querySelectorAll('.count-up').forEach(el => {
+    animateCounter(el, parseInt(el.dataset.target));
+  });
+  init3DTilt('.kpi-card');
+
+  // ── Recent Complaints table ──
+  const recent = CMS.complaints.slice(0, 6);
+  document.getElementById('total-count').textContent = CMS.complaints.length;
+  document.getElementById('recent-table').innerHTML = recent.map(c => {
+    const cat = CMS.getCategoryInfo(c.category);
+    return `
+      <tr style="cursor:pointer" onclick="window.location.href='detail.html?id=${c.id}'">
+        <td><span class="td-id">${c.id}</span></td>
+        <td><span class="td-title">${c.title}<small>${c.customer}</small></span></td>
+        <td><span class="badge category-pill ${cat.class}" style="border-radius:99px">${cat.icon} ${cat.label}</span></td>
+        <td><span class="badge ${CMS.getPriorityClass(c.priority)}">${c.priority}</span></td>
+        <td><span class="badge ${CMS.getStatusClass(c.status)}">${CMS.getStatusLabel(c.status)}</span></td>
+        <td class="text-sm text-muted">${timeAgo(c.updated)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // ── Live Feed ──
+  const feedEvents = [
+    { icon: '🚨', bg: 'var(--red-50)', text: 'CMP-2024-001 escalated to Critical', time: '1m ago' },
+    { icon: '✅', bg: 'var(--green-50)', text: 'CMP-2024-010 resolved by Oliver Kim', time: '4m ago' },
+    { icon: '👤', bg: 'var(--indigo-50)', text: 'Sarah Chen assigned CMP-2024-007', time: '8m ago' },
+    { icon: '💬', bg: 'var(--blue-50)', text: 'New comment on CMP-2024-002', time: '12m ago' },
+    { icon: '📋', bg: 'var(--amber-50)', text: 'CMP-2024-008 submitted by Yuki Tanaka', time: '18m ago' },
+    { icon: '🔄', bg: 'var(--indigo-50)', text: 'CMP-2024-005 status → In Progress', time: '22m ago' },
+  ];
+
+  function renderFeed(events) {
+    return events.map(e => `
+      <div class="feed-item">
+        <div class="feed-icon" style="background:${e.bg}">${e.icon}</div>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:500">${e.text}</div>
+          <div class="text-sm text-muted">${e.time}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+  document.getElementById('live-feed').innerHTML = renderFeed(feedEvents);
+
+  // Real-time feed updates
+  const realTimeEvents = [
+    { icon: '📋', bg: 'var(--indigo-50)', text: 'New complaint from Maria Santos', time: 'Just now' },
+    { icon: '🔧', bg: 'var(--blue-50)', text: 'Marcus Webb updated CMP-2024-002', time: 'Just now' },
+    { icon: '⚠️', bg: 'var(--amber-50)', text: 'SLA warning: CMP-2024-007 (3h 45m)', time: 'Just now' },
+    { icon: '✅', bg: 'var(--green-50)', text: 'CMP-2024-004 closed — customer satisfied', time: 'Just now' },
+  ];
+  let rtIdx = 0;
+  setInterval(() => {
+    const el = document.getElementById('live-feed');
+    if (!el) return;
+    const ev = realTimeEvents[rtIdx % realTimeEvents.length];
+    const item = document.createElement('div');
+    item.className = 'feed-item';
+    item.style.animation = 'slideIn 0.4s ease';
+    item.innerHTML = `
+      <div class="feed-icon" style="background:${ev.bg}">${ev.icon}</div>
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:500">${ev.text}</div>
+        <div class="text-sm text-muted">${ev.time}</div>
+      </div>
+    `;
+    el.insertBefore(item, el.firstChild);
+    if (el.children.length > 8) el.lastChild.remove();
+    showToast('Live Update', ev.text, 'info', 3000);
+    rtIdx++;
+  }, 8000);
+
+  // ── Donut Chart ──
+  const statusColors = ['#EF4444', '#F59E0B', '#3B82F6', '#10B981'];
+  const statusLabels = ['Open', 'In Progress', 'Under Review', 'Resolved'];
+  const statusValues = [
+    CMS.complaints.filter(c => c.status === 'open').length,
+    CMS.complaints.filter(c => c.status === 'in_progress').length,
+    CMS.complaints.filter(c => c.status === 'under_review').length,
+    CMS.complaints.filter(c => c.status === 'resolved').length,
+  ];
+  new Chart(document.getElementById('donutChart').getContext('2d'), {
+    type: 'doughnut',
+    data: { labels: statusLabels, datasets: [{ data: statusValues, backgroundColor: statusColors, borderWidth: 3, borderColor: '#fff', hoverBorderWidth: 4 }] },
+    options: { cutout: '72%', plugins: { legend: { display: false } }, animation: { animateScale: true, duration: 1200 } }
+  });
+  document.getElementById('donut-legend').innerHTML = statusLabels.map((l, i) => `
+    <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600">
+      <span style="width:10px;height:10px;border-radius:50%;background:${statusColors[i]};display:inline-block"></span>
+      ${l} (${statusValues[i]})
+    </div>
+  `).join('');
+
+  // ── Trend Chart ──
+  const weekLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const trendData = [4, 7, 5, 9, 6, 3, 8];
+  const resolvedData = [2, 5, 4, 7, 4, 2, 6];
+  const trendCtx = document.getElementById('trendChart').getContext('2d');
+  let trendChart = new Chart(trendCtx, {
+    type: 'line',
+    data: {
+      labels: weekLabels,
+      datasets: [
+        { label: 'New Complaints', data: trendData, borderColor: '#4F46E5', backgroundColor: 'rgba(79,70,229,0.08)', borderWidth: 2.5, pointBackgroundColor: '#4F46E5', pointRadius: 5, tension: 0.4, fill: true },
+        { label: 'Resolved', data: resolvedData, borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 2.5, pointBackgroundColor: '#10B981', pointRadius: 5, tension: 0.4, fill: true },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top', labels: { font: { family: 'Inter', size: 12 }, boxWidth: 12 } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 11 } } },
+        y: { grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { font: { family: 'Inter', size: 11 }, stepSize: 2 }, beginAtZero: true }
+      },
+      animation: { duration: 1000 }
+    }
+  });
+
+  window.switchChart = function(period) {
+    if (period === 'month') {
+      trendChart.data.labels = ['Week 1', 'Week 2', 'Week 3', 'Week 4'];
+      trendChart.data.datasets[0].data = [28, 34, 22, 41];
+      trendChart.data.datasets[1].data = [18, 29, 18, 35];
+    } else {
+      trendChart.data.labels = weekLabels;
+      trendChart.data.datasets[0].data = trendData;
+      trendChart.data.datasets[1].data = resolvedData;
+    }
+    trendChart.update();
+  };
+
+  // ── SLA List ──
+  const slaItems = [
+    { label: 'Critical (< 1h)', fill: 78, color: '#EF4444', val: '78%' },
+    { label: 'High (< 4h)', fill: 91, color: '#F59E0B', val: '91%' },
+    { label: 'Medium (< 24h)', fill: 96, color: '#10B981', val: '96%' },
+    { label: 'Low (< 72h)', fill: 99, color: '#4F46E5', val: '99%' },
+  ];
+  document.getElementById('sla-list').innerHTML = slaItems.map(s => `
+    <div class="sla-item">
+      <span style="font-size:12.5px;font-weight:600;color:var(--grey-700);width:130px;flex-shrink:0">${s.label}</span>
+      <div class="sla-bar"><div class="sla-fill" style="width:${s.fill}%;background:${s.color}"></div></div>
+      <span style="font-size:12px;font-weight:700;color:${s.color};width:36px;text-align:right">${s.val}</span>
+    </div>
+  `).join('');
+
+  // Update kpi counts in realtime
+  let openCount = stats.open;
+  setInterval(() => {
+    const delta = Math.random() > 0.6 ? 1 : (Math.random() > 0.5 ? -1 : 0);
+    openCount = Math.max(0, openCount + delta);
+    const kpiEl = document.querySelectorAll('.kpi-value')[1];
+    if (kpiEl) kpiEl.textContent = openCount;
+  }, 12000);
+});
+</script>
+</body>
+</html>

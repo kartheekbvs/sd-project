@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analytics — ComplaintHub</title>
+  <meta name="description" content="Comprehensive analytics and reporting for complaint management.">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    .analytics-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .date-range-btns { display: flex; gap: 6px; }
+    .dr-btn {
+      padding: 7px 16px;
+      border-radius: var(--radius-full);
+      border: 1.5px solid var(--grey-200);
+      background: var(--white);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--grey-500);
+      cursor: pointer;
+      transition: var(--transition);
+    }
+    .dr-btn.active, .dr-btn:hover { border-color: var(--indigo); color: var(--indigo); background: var(--indigo-50); }
+
+    .stat-mini { text-align: center; padding: 16px; }
+    .stat-mini-val { font-family: 'Sora', sans-serif; font-size: 28px; font-weight: 800; color: var(--grey-900); }
+    .stat-mini-label { font-size: 12px; color: var(--grey-500); font-weight: 500; margin-top: 4px; }
+
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: 60px repeat(24, 1fr);
+      gap: 3px;
+      font-size: 10px;
+    }
+    .hm-label { color: var(--grey-400); font-weight: 600; display: flex; align-items: center; }
+    .hm-cell {
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 3px;
+      background: var(--grey-100);
+      cursor: pointer;
+      transition: var(--transition);
+    }
+    .hm-cell:hover { transform: scale(1.2); }
+
+    .agent-perf-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--grey-100);
+    }
+    .agent-perf-row:last-child { border-bottom: none; }
+    .agent-rating { display: flex; gap: 2px; }
+    .star { color: var(--amber); font-size: 14px; }
+
+    .insight-card {
+      background: linear-gradient(135deg, var(--indigo), var(--purple));
+      color: white;
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .insight-icon { font-size: 24px; flex-shrink: 0; }
+    .insight-text { font-size: 13px; line-height: 1.6; opacity: 0.95; }
+    .insight-title { font-weight: 700; margin-bottom: 4px; font-size: 14px; }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main">
+    <header class="topbar" id="topbar"></header>
+    <div class="page-content">
+
+      <!-- Header -->
+      <div class="analytics-header">
+        <div>
+          <h2 style="font-family:'Sora',sans-serif;font-size:22px;font-weight:800;margin-bottom:4px">Analytics & Reports</h2>
+          <p class="text-muted text-sm">System performance and complaint trends at a glance.</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <div class="date-range-btns">
+            <button class="dr-btn active">7D</button>
+            <button class="dr-btn">30D</button>
+            <button class="dr-btn">90D</button>
+            <button class="dr-btn">1Y</button>
+          </div>
+          <button class="btn btn-secondary" onclick="showToast('Export','Report exported as PDF','success')">⬇ Export</button>
+        </div>
+      </div>
+
+      <!-- Mini stat row -->
+      <div class="card" style="margin-bottom:24px">
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);divide-x">
+          <div class="stat-mini"><div class="stat-mini-val">42</div><div class="stat-mini-label">Total Complaints</div></div>
+          <div class="stat-mini" style="border-left:1px solid var(--grey-100)"><div class="stat-mini-val" style="color:var(--green)">87%</div><div class="stat-mini-label">Resolution Rate</div></div>
+          <div class="stat-mini" style="border-left:1px solid var(--grey-100)"><div class="stat-mini-val" style="color:var(--indigo)">3.2h</div><div class="stat-mini-label">Avg. Response Time</div></div>
+          <div class="stat-mini" style="border-left:1px solid var(--grey-100)"><div class="stat-mini-val" style="color:var(--amber)">4.8★</div><div class="stat-mini-label">CSAT Score</div></div>
+          <div class="stat-mini" style="border-left:1px solid var(--grey-100)"><div class="stat-mini-val" style="color:var(--purple)">96%</div><div class="stat-mini-label">SLA Compliance</div></div>
+        </div>
+      </div>
+
+      <!-- Charts Row 1 -->
+      <div class="grid-2" style="margin-bottom:24px">
+        <!-- Bar: By Category -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">📊 Complaints by Category</span></div>
+          <div class="card-body" style="padding-top:8px">
+            <div class="chart-container" style="height:240px">
+              <canvas id="catChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pie: Resolution Status -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">🥧 Resolution Distribution</span></div>
+          <div class="card-body" style="padding-top:8px">
+            <div class="chart-container" style="height:240px">
+              <canvas id="resChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts Row 2 -->
+      <div class="grid-2" style="margin-bottom:24px">
+        <!-- Line: Monthly trend -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">📈 Monthly Complaint Trend</span></div>
+          <div class="card-body" style="padding-top:8px">
+            <div class="chart-container" style="height:240px">
+              <canvas id="monthlyChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bar: Resolution Time -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">⏱ Avg Resolution Time (hrs)</span></div>
+          <div class="card-body" style="padding-top:8px">
+            <div class="chart-container" style="height:240px">
+              <canvas id="resolveTimeChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Heatmap -->
+      <div class="card" style="margin-bottom:24px">
+        <div class="card-header">
+          <span class="card-title">🔥 Complaint Volume Heatmap (Day × Hour)</span>
+          <span class="text-sm text-muted">Darker = more complaints</span>
+        </div>
+        <div class="card-body" style="overflow-x:auto">
+          <div id="heatmap" style="min-width:700px"></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:11px;color:var(--grey-500)">
+            <span>Low</span>
+            <div style="display:flex;gap:3px">
+              <div style="width:14px;height:14px;border-radius:3px;background:rgba(79,70,229,0.1)"></div>
+              <div style="width:14px;height:14px;border-radius:3px;background:rgba(79,70,229,0.25)"></div>
+              <div style="width:14px;height:14px;border-radius:3px;background:rgba(79,70,229,0.45)"></div>
+              <div style="width:14px;height:14px;border-radius:3px;background:rgba(79,70,229,0.65)"></div>
+              <div style="width:14px;height:14px;border-radius:3px;background:rgba(79,70,229,0.9)"></div>
+            </div>
+            <span>High</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Row -->
+      <div class="grid-2">
+        <!-- Agent Performance -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">🏆 Agent Performance</span></div>
+          <div class="card-body" style="padding-top:0" id="agent-perf">
+          </div>
+        </div>
+
+        <!-- AI Insights -->
+        <div>
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-header"><span class="card-title">🤖 AI Insights</span></div>
+            <div class="card-body" style="display:flex;flex-direction:column;gap:12px">
+              <div class="insight-card">
+                <span class="insight-icon">📈</span>
+                <div class="insight-text">
+                  <div class="insight-title">Billing complaints up 23%</div>
+                  Spike correlates with last billing cycle update. Recommend proactive customer communication.
+                </div>
+              </div>
+              <div class="insight-card" style="background:linear-gradient(135deg,#059669,#0D9488)">
+                <span class="insight-icon">⚡</span>
+                <div class="insight-text">
+                  <div class="insight-title">Fast Resolution Detected</div>
+                  Oliver Kim resolves tickets 2.1× faster than team average. Consider sharing best practices.
+                </div>
+              </div>
+              <div class="insight-card" style="background:linear-gradient(135deg,#D97706,#B45309)">
+                <span class="insight-icon">⚠️</span>
+                <div class="insight-text">
+                  <div class="insight-title">SLA Risk on 2 Complaints</div>
+                  CMP-2024-007 and CMP-2024-009 are at risk of SLA breach in the next 2 hours.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<a href="submit.html" class="fab" title="New Complaint">＋</a>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  renderTopbar('Analytics', '— Reports & Insights');
+
+  // ── Category Bar Chart ──
+  const catCounts = CMS.categories.map(cat => ({
+    label: cat.label,
+    count: CMS.complaints.filter(c => c.category === cat.id).length
+  }));
+  new Chart(document.getElementById('catChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: catCounts.map(c => c.label),
+      datasets: [{
+        label: 'Complaints',
+        data: catCounts.map(c => c.count),
+        backgroundColor: ['#EDE9FE','#DBEAFE','#FFF7ED','#DCFCE7','#FDF2F8','#F1F5F9'],
+        borderColor: ['#7C3AED','#3B82F6','#EA580C','#16A34A','#DB2777','#64748B'],
+        borderWidth: 2,
+        borderRadius: 8,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 11 } } },
+        y: { grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { stepSize: 1 }, beginAtZero: true }
+      },
+      animation: { duration: 900 }
+    }
+  });
+
+  // ── Resolution Pie ──
+  new Chart(document.getElementById('resChart').getContext('2d'), {
+    type: 'pie',
+    data: {
+      labels: ['Resolved', 'In Progress', 'Open', 'Under Review'],
+      datasets: [{
+        data: [3, 2, 4, 2],
+        backgroundColor: ['#10B981','#F59E0B','#EF4444','#3B82F6'],
+        borderWidth: 3,
+        borderColor: '#fff',
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'right', labels: { font: { family: 'Inter', size: 12 }, boxWidth: 14 } } },
+      animation: { animateRotate: true, duration: 1000 }
+    }
+  });
+
+  // ── Monthly Line Chart ──
+  new Chart(document.getElementById('monthlyChart').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+      datasets: [
+        { label: 'Submitted', data: [18,22,17,28,31,24,35,29,38,33,41,36], borderColor: '#4F46E5', backgroundColor: 'rgba(79,70,229,0.08)', borderWidth: 2.5, tension: 0.4, fill: true, pointRadius: 4 },
+        { label: 'Resolved', data: [15,19,15,24,28,21,31,25,34,29,37,33], borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 2.5, tension: 0.4, fill: true, pointRadius: 4 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top', labels: { font: { family: 'Inter', size: 12 }, boxWidth: 12 } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 11 } } },
+        y: { grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { font: { family: 'Inter', size: 11 } }, beginAtZero: true }
+      }
+    }
+  });
+
+  // ── Resolution Time Bar ──
+  new Chart(document.getElementById('resolveTimeChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: ['Critical','High','Medium','Low'],
+      datasets: [{
+        label: 'Actual (hrs)',
+        data: [0.8, 3.2, 18.5, 48],
+        backgroundColor: ['rgba(236,72,153,0.15)','rgba(239,68,68,0.15)','rgba(245,158,11,0.15)','rgba(16,185,129,0.15)'],
+        borderColor: ['#EC4899','#EF4444','#F59E0B','#10B981'],
+        borderWidth: 2,
+        borderRadius: 8,
+      }, {
+        label: 'SLA Target (hrs)',
+        data: [1, 4, 24, 72],
+        backgroundColor: 'rgba(0,0,0,0)',
+        borderColor: 'rgba(0,0,0,0.15)',
+        borderWidth: 2,
+        borderRadius: 8,
+        type: 'line',
+        pointStyle: 'dash',
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top', labels: { font: { family: 'Inter', size: 12 }, boxWidth: 12 } } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: 'rgba(0,0,0,0.04)' }, beginAtZero: true }
+      }
+    }
+  });
+
+  // ── Heatmap ──
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const heatmap = document.getElementById('heatmap');
+  const hours = Array.from({ length: 24 }, (_, i) => i);
+
+  let html = '<div class="heatmap-grid">';
+  // Header row
+  html += '<div></div>';
+  hours.forEach(h => {
+    html += `<div class="hm-label" style="font-size:9px;justify-content:center">${h}h</div>`;
+  });
+
+  days.forEach(day => {
+    html += `<div class="hm-label">${day}</div>`;
+    hours.forEach(h => {
+      const val = Math.random();
+      const intensity = Math.pow(val, 1.5);
+      const alpha = (0.05 + intensity * 0.85).toFixed(2);
+      html += `<div class="hm-cell" style="background:rgba(79,70,229,${alpha})" title="${day} ${h}:00 — ${Math.round(intensity * 12)} complaints"></div>`;
+    });
+  });
+  html += '</div>';
+  heatmap.innerHTML = html;
+
+  // ── Agent Performance ──
+  document.getElementById('agent-perf').innerHTML = CMS.agents.map(a => `
+    <div class="agent-perf-row">
+      <div class="avatar" style="width:38px;height:38px;flex-shrink:0">${a.avatar}</div>
+      <div style="flex:1">
+        <div style="font-weight:700;font-size:13px">${a.name}</div>
+        <div style="font-size:11.5px;color:var(--grey-400)">${a.dept} · ${a.active} active · ${a.resolved} resolved</div>
+        <div style="margin-top:6px;display:flex;align-items:center;gap:8px">
+          <div style="flex:1;height:6px;background:var(--grey-100);border-radius:99px;overflow:hidden">
+            <div style="height:100%;background:linear-gradient(90deg,var(--indigo),var(--purple));width:${(a.resolved/304*100).toFixed(0)}%;border-radius:99px"></div>
+          </div>
+          <span style="font-size:11px;font-weight:700;color:var(--indigo)">${a.resolved} pts</span>
+        </div>
+      </div>
+      <div class="agent-rating">
+        ${Array.from({length:5},(_, i) => `<span class="star">${i < Math.round(a.rating) ? '★' : '☆'}</span>`).join('')}
+      </div>
+    </div>
+  `).join('');
+
+  // Date range buttons
+  document.querySelectorAll('.dr-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.dr-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      showToast('Date Range', `Showing data for last ${btn.textContent}`, 'info', 2000);
+    });
+  });
+});
+</script>
+</body>
+</html>
